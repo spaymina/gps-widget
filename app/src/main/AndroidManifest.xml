@@ -27,8 +27,8 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="sk.moj.gpswidget.ACTION_TOGGLE" />
-                <action android:name="sk.moj.gpswidget.ACTION_TICK" />
+                <action android:name="sk.gpswidget.app.ACTION_TOGGLE" />
+                <action android:name="sk.gpswidget.app.ACTION_TICK" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
