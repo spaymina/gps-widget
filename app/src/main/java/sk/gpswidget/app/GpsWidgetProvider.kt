@@ -1,4 +1,4 @@
-package sk.moj.gpswidget
+package sk.gpswidget.app
 
 import android.Manifest
 import android.app.AlarmManager
@@ -21,8 +21,8 @@ import kotlin.concurrent.thread
 class GpsWidgetProvider : AppWidgetProvider() {
 
     companion object {
-        const val ACTION_TOGGLE = "sk.moj.gpswidget.ACTION_TOGGLE"
-        const val ACTION_TICK = "sk.moj.gpswidget.ACTION_TICK"
+        const val ACTION_TOGGLE = "sk.gpswidget.app.ACTION_TOGGLE"
+        const val ACTION_TICK = "sk.gpswidget.app.ACTION_TICK"
         const val PREFS_NAME = "GpsWidgetPrefs"
         const val KEY_ENABLED = "is_enabled"
     }
