@@ -1,4 +1,4 @@
-package sk.moj.gpswidget
+package sk.gpswidget.app
 
 import android.Manifest
 import android.app.Activity
