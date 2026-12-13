@@ -6,7 +6,7 @@ android {
     namespace 'sk.gpswidget.app'
     compileSdk 34
     defaultConfig {
-        applicationId "sk.moje.gpswidget"
+        applicationId "sk.gpswidget.app"
         minSdk 21
         targetSdk 34
         versionCode 1
