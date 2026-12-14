@@ -1,6 +1,7 @@
 package sk.gpswidget.app
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
@@ -11,11 +12,17 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.location.Geocoder
+import android.location.GnssStatus
 import android.location.Location
+import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import android.widget.RemoteViews
+import androidx.core.content.ContextCompat
 import java.util.Locale
 import kotlin.concurrent.thread
 
@@ -26,6 +33,9 @@ class GpsWidgetProvider : AppWidgetProvider() {
         const val ACTION_TICK = "sk.gpswidget.app.ACTION_TICK"
         const val PREFS_NAME = "GpsWidgetPrefs"
         const val KEY_ENABLED = "is_enabled"
+
+        private var lastUsedSats = 0
+        private var lastVisibleSats = 0
     }
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
@@ -58,6 +68,7 @@ class GpsWidgetProvider : AppWidgetProvider() {
         cancelTick(context)
     }
 
+    @SuppressLint("MissingPermission")
     private fun updateAllWidgets(context: Context) {
         val manager = AppWidgetManager.getInstance(context)
         val ids = manager.getAppWidgetIds(ComponentName(context, GpsWidgetProvider::class.java))
@@ -87,6 +98,7 @@ class GpsWidgetProvider : AppWidgetProvider() {
             views.setViewVisibility(R.id.icon_no_wifi, View.GONE)
             views.setTextViewText(R.id.txt_location, "")
             views.setTextViewText(R.id.txt_altitude, "OFF")
+            views.setTextViewText(R.id.txt_satellites, "")
             views.setTextViewText(R.id.txt_coords, "")
             manager.updateAppWidget(ids, views)
             return
@@ -94,7 +106,7 @@ class GpsWidgetProvider : AppWidgetProvider() {
 
         views.setTextViewText(R.id.btn_toggle, "ON")
         views.setTextColor(R.id.btn_toggle, Color.WHITE)
-        views.setInt(R.id.btn_toggle, "setBackgroundResource", R.drawable.bg_corner_triangle)
+        views.setInt(R.id.btn_toggle, "setBackgroundResource", R.drawable.bg_corner_circle)
         scheduleNextTick(context)
 
         val hasFine = Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
@@ -107,12 +119,14 @@ class GpsWidgetProvider : AppWidgetProvider() {
             views.setViewVisibility(R.id.icon_no_wifi, View.GONE)
             views.setTextViewText(R.id.txt_location, "")
             views.setTextViewText(R.id.txt_altitude, "-- m")
+            views.setTextViewText(R.id.txt_satellites, "S: --/-- ±--m")
             views.setTextViewText(R.id.txt_coords, "")
             manager.updateAppWidget(ids, views)
             return
         }
 
         val lm = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+
         val providers = lm.getProviders(true)
         var bestLocation: Location? = null
         for (provider in providers) {
@@ -124,25 +138,72 @@ class GpsWidgetProvider : AppWidgetProvider() {
             } catch (_: SecurityException) { }
         }
 
-        if (bestLocation == null) {
+        if (bestLocation != null) {
+            renderLocation(context, manager, ids, views, bestLocation)
+        } else {
             views.setViewVisibility(R.id.icon_no_gps, View.VISIBLE)
-            views.setViewVisibility(R.id.icon_no_wifi, View.GONE)
-            views.setTextViewText(R.id.txt_location, "")
             views.setTextViewText(R.id.txt_altitude, "-- m")
-            views.setTextViewText(R.id.txt_coords, "")
+            views.setTextViewText(R.id.txt_satellites, "S: 0/0 ±--m")
             manager.updateAppWidget(ids, views)
-            return
         }
+        if (hasFine && lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+            val gnssCallback = object : GnssStatus.Callback() {
+                override fun onSatelliteStatusChanged(status: GnssStatus) {
+                    lastVisibleSats = status.satelliteCount
+                    var used = 0
+                    for (i in 0 until lastVisibleSats) {
+                        if (status.usedInFix(i)) used++
+                    }
+                    lastUsedSats = used
+                }
+            }
 
-        // GPS signál je dostupný -> skryjeme červenú ikonu satelitu
+            val locListener = object : LocationListener {
+                override fun onLocationChanged(location: Location) {
+                    val freshViews = RemoteViews(context.packageName, R.layout.widget_layout)
+                    renderLocation(context, manager, ids, freshViews, location)
+                }
+                override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+                override fun onProviderEnabled(provider: String) {}
+                override fun onProviderDisabled(provider: String) {}
+            }
+
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    lm.registerGnssStatusCallback(ContextCompat.getMainExecutor(context), gnssCallback)
+                } else {
+                    @Suppress("DEPRECATION")
+                    lm.registerGnssStatusCallback(gnssCallback)
+                }
+
+                lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 500L, 0f, locListener, Looper.getMainLooper())
+
+                Handler(Looper.getMainLooper()).postDelayed({
+                    try {
+                        lm.removeUpdates(locListener)
+                        lm.unregisterGnssStatusCallback(gnssCallback)
+                    } catch (_: Exception) { }
+                }, 4000L)
+            } catch (_: Exception) { }
+        }
+    }
+
+    private fun renderLocation(
+        context: Context,
+        manager: AppWidgetManager,
+        ids: IntArray,
+        views: RemoteViews,
+        location: Location
+    ) {
         views.setViewVisibility(R.id.icon_no_gps, View.GONE)
 
-        val lat = bestLocation.latitude
-        val lon = bestLocation.longitude
-        // Geoidná korekcia pre Dánsko (-38 m)
-        val alt = if (bestLocation.hasAltitude()) (bestLocation.altitude - 38.0).toInt() else 0
+        val lat = location.latitude
+        val lon = location.longitude
+        val alt = if (location.hasAltitude()) (location.altitude - 38.0).toInt() else 0
+        val acc = if (location.hasAccuracy()) location.accuracy.toInt() else 0
 
-        views.setTextViewText(R.id.txt_altitude, if (bestLocation.hasAltitude()) "$alt m" else "-- m")
+        views.setTextViewText(R.id.txt_altitude, if (location.hasAltitude()) "$alt m" else "-- m")
+        views.setTextViewText(R.id.txt_satellites, "S: $lastUsedSats/$lastVisibleSats ±${acc}m")
         views.setTextViewText(R.id.txt_coords, String.format(Locale.US, "%.4f°, %.4f°", lat, lon))
         manager.updateAppWidget(ids, views)
 
@@ -198,11 +259,10 @@ class GpsWidgetProvider : AppWidgetProvider() {
         }
         val pendingIntent = PendingIntent.getBroadcast(context, 1, intent, flags)
         val triggerAt = System.currentTimeMillis() + 60_000L
-
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
         } else {
-            alarmManager.setExact(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
+            alarmManager.set(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
         }
     }
 
