@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="48dp"
-    android:height="48dp"
-    android:viewportWidth="48"
-    android:viewportHeight="48">
+    android:width="68dp"
+    android:height="68dp"
+    android:viewportWidth="68"
+    android:viewportHeight="68">
+    <!-- Dokonalý štvrťkruh v pravom hornom rohu s rovnakou farbou (#66000000) -->
     <path
         android:fillColor="#66000000"
-        android:pathData="M48,0 L48,48 L0,48 Z" />
+        android:pathData="M0,0 L68,0 L68,68 A68,68 0 0,1 0,0 Z" />
 </vector>
