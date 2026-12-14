@@ -63,7 +63,7 @@
             android:ellipsize="end"
             android:gravity="end"
             android:maxLines="2"
-            android:paddingEnd="64dp"
+            android:paddingEnd="0dp"
             android:text=""
             android:textColor="#FFFFFF"
             android:textSize="28sp"
