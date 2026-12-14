@@ -1,19 +1,44 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://android.com"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg">
 
-    <!-- TEXTY CEZ CELÚ ŠÍRKU ŠTVORCA -->
+    <!-- STAVOVÉ ČERVENÉ IKONY VĽAVO HORE (GPS / Offline) -->
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|start"
+        android:orientation="horizontal"
+        android:paddingLeft="10dp"
+        android:paddingTop="10dp">
+
+        <ImageView
+            android:id="@+id/icon_no_gps"
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:layout_marginRight="6dp"
+            android:src="@drawable/ic_no_gps"
+            android:visibility="gone" />
+
+        <ImageView
+            android:id="@+id/icon_no_wifi"
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:src="@drawable/ic_no_wifi"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <!-- TEXTY ZAROVNANÉ VPRAVO DOLU -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:gravity="center_vertical"
+        android:gravity="bottom|end"
         android:orientation="vertical"
         android:paddingLeft="12dp"
         android:paddingRight="12dp"
-        android:paddingTop="8dp"
+        android:paddingTop="10dp"
         android:paddingBottom="10dp">
 
         <TextView
@@ -21,34 +46,37 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:ellipsize="end"
+            android:gravity="end"
             android:maxLines="2"
-            android:text="Hľadám polohu..."
+            android:text=""
             android:textColor="#FFFFFF"
-            android:textSize="16sp"
+            android:textSize="28sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/txt_altitude"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:text="-- m n. m."
+            android:layout_marginTop="2dp"
+            android:gravity="end"
+            android:text="-- m"
             android:textColor="#38BDF8"
-            android:textSize="15sp"
+            android:textSize="38sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/txt_coords"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:paddingRight="28dp"
-            android:text="GPS: -- , --"
+            android:layout_marginTop="2dp"
+            android:gravity="end"
+            android:paddingRight="34dp"
+            android:text=""
             android:textColor="#94A3B8"
             android:textSize="11sp" />
     </LinearLayout>
 
-    <!-- ROHOVÝ TROJUHOLNÍK V PRAVOM DOLNOM ROHU -->
+    <!-- ROHOVÝ TROJUHOLNÍK ON/OFF V PRAVOM DOLNOM ROHU -->
     <TextView
         android:id="@+id/btn_toggle"
         android:layout_width="48dp"
