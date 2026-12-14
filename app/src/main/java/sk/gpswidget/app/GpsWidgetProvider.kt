@@ -80,7 +80,8 @@ class GpsWidgetProvider : AppWidgetProvider() {
 
         if (!isEnabled) {
             views.setTextViewText(R.id.btn_toggle, "OFF")
-            views.setInt(R.id.btn_toggle, "setBackgroundColor", Color.parseColor("#64748B"))
+            views.setTextColor(R.id.btn_toggle, Color.parseColor("#88FFFFFF"))
+            views.setInt(R.id.btn_toggle, "setBackgroundResource", android.R.color.transparent)
             views.setTextViewText(R.id.txt_location, "GPS sledovanie vypnuté")
             views.setTextViewText(R.id.txt_altitude, "-- m n. m.")
             views.setTextViewText(R.id.txt_coords, "Ťukni na OFF pre zapnutie")
@@ -89,7 +90,8 @@ class GpsWidgetProvider : AppWidgetProvider() {
         }
 
         views.setTextViewText(R.id.btn_toggle, "ON")
-        views.setInt(R.id.btn_toggle, "setBackgroundColor", Color.parseColor("#22C55E"))
+        views.setTextColor(R.id.btn_toggle, Color.WHITE)
+        views.setInt(R.id.btn_toggle, "setBackgroundResource", R.drawable.bg_corner_triangle)
         scheduleNextTick(context)
 
         val hasFine = Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
