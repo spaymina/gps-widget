@@ -14,6 +14,7 @@ import android.location.Geocoder
 import android.location.Location
 import android.location.LocationManager
 import android.os.Build
+import android.view.View
 import android.widget.RemoteViews
 import java.util.Locale
 import kotlin.concurrent.thread
@@ -82,9 +83,11 @@ class GpsWidgetProvider : AppWidgetProvider() {
             views.setTextViewText(R.id.btn_toggle, "OFF")
             views.setTextColor(R.id.btn_toggle, Color.parseColor("#88FFFFFF"))
             views.setInt(R.id.btn_toggle, "setBackgroundResource", android.R.color.transparent)
-            views.setTextViewText(R.id.txt_location, "GPS sledovanie vypnuté")
-            views.setTextViewText(R.id.txt_altitude, "-- m n. m.")
-            views.setTextViewText(R.id.txt_coords, "Ťukni na OFF pre zapnutie")
+            views.setViewVisibility(R.id.icon_no_gps, View.GONE)
+            views.setViewVisibility(R.id.icon_no_wifi, View.GONE)
+            views.setTextViewText(R.id.txt_location, "")
+            views.setTextViewText(R.id.txt_altitude, "OFF")
+            views.setTextViewText(R.id.txt_coords, "")
             manager.updateAppWidget(ids, views)
             return
         }
@@ -100,8 +103,11 @@ class GpsWidgetProvider : AppWidgetProvider() {
                 context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
         if (!hasFine && !hasCoarse) {
-            views.setTextViewText(R.id.txt_location, "Chýba povolenie GPS")
-            views.setTextViewText(R.id.txt_coords, "Otvor appku Auto GPS Widget")
+            views.setViewVisibility(R.id.icon_no_gps, View.VISIBLE)
+            views.setViewVisibility(R.id.icon_no_wifi, View.GONE)
+            views.setTextViewText(R.id.txt_location, "")
+            views.setTextViewText(R.id.txt_altitude, "-- m")
+            views.setTextViewText(R.id.txt_coords, "")
             manager.updateAppWidget(ids, views)
             return
         }
@@ -119,24 +125,30 @@ class GpsWidgetProvider : AppWidgetProvider() {
         }
 
         if (bestLocation == null) {
-            views.setTextViewText(R.id.txt_location, "Čakám na signál GPS...")
-            views.setTextViewText(R.id.txt_altitude, "-- m n. m.")
-            views.setTextViewText(R.id.txt_coords, "GPS: -- , --")
+            views.setViewVisibility(R.id.icon_no_gps, View.VISIBLE)
+            views.setViewVisibility(R.id.icon_no_wifi, View.GONE)
+            views.setTextViewText(R.id.txt_location, "")
+            views.setTextViewText(R.id.txt_altitude, "-- m")
+            views.setTextViewText(R.id.txt_coords, "")
             manager.updateAppWidget(ids, views)
             return
         }
 
+        // GPS signál je dostupný -> skryjeme červenú ikonu satelitu
+        views.setViewVisibility(R.id.icon_no_gps, View.GONE)
+
         val lat = bestLocation.latitude
         val lon = bestLocation.longitude
-        // Korekcia elipsoidnej výšky pre strednú Európu (-44 m)
-        val alt = if (bestLocation.hasAltitude()) (bestLocation.altitude - 44.0).toInt() else 0
+        // Geoidná korekcia pre Dánsko (-38 m)
+        val alt = if (bestLocation.hasAltitude()) (bestLocation.altitude - 38.0).toInt() else 0
 
-        views.setTextViewText(R.id.txt_altitude, if (bestLocation.hasAltitude()) "$alt m n. m." else "-- m n. m.")
-        views.setTextViewText(R.id.txt_coords, String.format(Locale.US, "%.5f° N, %.5f° E", lat, lon))
+        views.setTextViewText(R.id.txt_altitude, if (bestLocation.hasAltitude()) "$alt m" else "-- m")
+        views.setTextViewText(R.id.txt_coords, String.format(Locale.US, "%.4f°, %.4f°", lat, lon))
         manager.updateAppWidget(ids, views)
 
         thread {
-            var placeName = "Neznáme miesto"
+            var placeName = ""
+            var isOffline = false
             try {
                 if (Geocoder.isPresent()) {
                     val geocoder = Geocoder(context, Locale.getDefault())
@@ -147,19 +159,29 @@ class GpsWidgetProvider : AppWidgetProvider() {
                         val city = addr.locality ?: addr.subAdminArea ?: addr.adminArea
                         val street = addr.thoroughfare
                         placeName = when {
-                            !city.isNullOrBlank() && !street.isNullOrBlank() -> "$city ($street)"
+                            !city.isNullOrBlank() && !street.isNullOrBlank() -> "$city\n$street"
                             !city.isNullOrBlank() -> city
                             !street.isNullOrBlank() -> street
-                            else -> addr.getAddressLine(0) ?: "Neznáme miesto"
+                            else -> addr.getAddressLine(0) ?: ""
                         }
+                    } else {
+                        isOffline = true
                     }
+                } else {
+                    isOffline = true
                 }
             } catch (_: Exception) {
-                placeName = "Offline (bez názvu miesta)"
+                isOffline = true
             }
 
             val updatedViews = RemoteViews(context.packageName, R.layout.widget_layout)
-            updatedViews.setTextViewText(R.id.txt_location, placeName)
+            if (isOffline) {
+                updatedViews.setViewVisibility(R.id.icon_no_wifi, View.VISIBLE)
+                updatedViews.setTextViewText(R.id.txt_location, "")
+            } else {
+                updatedViews.setViewVisibility(R.id.icon_no_wifi, View.GONE)
+                updatedViews.setTextViewText(R.id.txt_location, placeName)
+            }
             manager.partiallyUpdateAppWidget(ids, updatedViews)
         }
     }
