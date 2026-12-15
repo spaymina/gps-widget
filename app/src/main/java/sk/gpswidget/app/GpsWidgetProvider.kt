@@ -240,7 +240,13 @@ class GpsWidgetProvider : AppWidgetProvider() {
         val alt = if (location.hasAltitude()) (location.altitude - 38.0).toInt() else 0
         val acc = if (location.hasAccuracy()) location.accuracy.toInt() else 0
 
-        views.setTextViewText(R.id.txt_altitude, if (location.hasAltitude()) "$alt m" else "-- m")
+        val altText = if (location.hasAltitude()) "$alt m" else "-- m"
+        val dirText = if (location.hasBearing() && (!location.hasSpeed() || location.speed > 1.0f)) {
+            " • ${getCardinalDirection(location.bearing)} (${location.bearing.toInt()}°)"
+        } else {
+            ""
+        }
+        views.setTextViewText(R.id.txt_altitude, "$altText$dirText")
         views.setTextViewText(R.id.txt_satellites, "S: $usedSats/$visibleSats ±${acc}m")
         views.setTextViewText(R.id.txt_coords, String.format(Locale.US, "%.4f°, %.4f°", lat, lon))
         manager.partiallyUpdateAppWidget(ids, views)
@@ -328,5 +334,10 @@ class GpsWidgetProvider : AppWidgetProvider() {
         }
         val pendingIntent = PendingIntent.getBroadcast(context, 1, intent, flags)
         alarmManager.cancel(pendingIntent)
+    }
+    private fun getCardinalDirection(bearing: Float): String {
+        val directions = arrayOf("S", "SV", "V", "JV", "J", "JZ", "Z", "SZ")
+        val index = Math.round(((bearing % 360) / 45.0)).toInt() % 8
+        return directions[if (index < 0) index + 8 else index]
     }
 }
