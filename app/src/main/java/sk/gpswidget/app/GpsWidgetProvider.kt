@@ -294,7 +294,7 @@ class GpsWidgetProvider : AppWidgetProvider() {
             PendingIntent.FLAG_UPDATE_CURRENT
         }
         val pendingIntent = PendingIntent.getBroadcast(context, 1, intent, flags)
-        val triggerAt = System.currentTimeMillis() + 60_000L
+        val triggerAt = System.currentTimeMillis() + 10_000L
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
         } else {
