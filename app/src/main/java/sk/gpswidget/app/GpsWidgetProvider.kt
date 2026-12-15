@@ -240,7 +240,7 @@ class GpsWidgetProvider : AppWidgetProvider() {
         val alt = if (location.hasAltitude()) (location.altitude - 38.0).toInt() else 0
         val acc = if (location.hasAccuracy()) location.accuracy.toInt() else 0
 
-        val altText = if (location.hasAltitude()) "$alt m" else "-- m"
+        val altText = if (location.hasAltitude()) "▲ $alt" else "▲ --"
         val dirText = if (location.hasBearing() && (!location.hasSpeed() || location.speed > 1.0f)) {
             " • ${getCardinalDirection(location.bearing)} (${location.bearing.toInt()}°)"
         } else {
