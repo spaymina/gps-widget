@@ -79,7 +79,10 @@
             android:text="-- m"
             android:textColor="#38BDF8"
             android:textSize="38sp"
-            android:textStyle="bold" />
+            android:textStyle="bold"
+            android:drawableStart="@drawable/ic_alt_up"
+            android:drawablePadding="2dp"
+            android:gravity="center_vertical" />
 
         <!-- SPODNÝ RIADOK: SATELITY + PRESNOSŤ + SÚRADNICE VEDĽA SEBA -->
         <LinearLayout
