@@ -225,8 +225,12 @@ class GpsWidgetProvider : AppWidgetProvider() {
         fetchGeocode: Boolean
     ) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val usedSats = prefs.getInt(KEY_USED_SATS, 0)
-        val visibleSats = prefs.getInt(KEY_VISIBLE_SATS, 0)
+        val extraSats = location.extras?.getInt("satellites", 0) ?: 0
+        val savedUsed = prefs.getInt(KEY_USED_SATS, 0)
+        val savedVisible = prefs.getInt(KEY_VISIBLE_SATS, 0)
+
+        val usedSats = if (savedUsed > 0) savedUsed else extraSats
+        val visibleSats = if (savedVisible > 0) savedVisible else extraSats
 
         val views = RemoteViews(context.packageName, R.layout.widget_layout)
         views.setViewVisibility(R.id.icon_no_gps, View.GONE)
