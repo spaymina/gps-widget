@@ -259,12 +259,22 @@ class GpsWidgetProvider : AppWidgetProvider() {
                         val addr = list[0]
                         val city = addr.locality ?: addr.subAdminArea ?: addr.adminArea
                         val street = addr.thoroughfare
-                        placeName = when {
-                            !city.isNullOrBlank() && !street.isNullOrBlank() -> "$city\n$street"
+                        val countryCode = addr.countryCode // Vráti 2-písmenový kód štátu (napr. SK, CZ, DK, DE)
+
+                        val cityWithCountry = when {
+                            !city.isNullOrBlank() && !countryCode.isNullOrBlank() -> "$city ($countryCode)"
                             !city.isNullOrBlank() -> city
+                            !countryCode.isNullOrBlank() -> "($countryCode)"
+                            else -> ""
+                        }
+
+                        placeName = when {
+                            !street.isNullOrBlank() && cityWithCountry.isNotBlank() -> "$street\n$cityWithCountry"
                             !street.isNullOrBlank() -> street
+                            cityWithCountry.isNotBlank() -> cityWithCountry
                             else -> addr.getAddressLine(0) ?: ""
                         }
+
                     } else {
                         isOffline = true
                     }
