@@ -6,6 +6,7 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -33,13 +34,12 @@ class GpsWidgetProvider : AppWidgetProvider() {
         const val ACTION_TICK = "sk.gpswidget.app.ACTION_TICK"
         const val PREFS_NAME = "GpsWidgetPrefs"
         const val KEY_ENABLED = "is_enabled"
-
-        private var lastUsedSats = 0
-        private var lastVisibleSats = 0
+        const val KEY_USED_SATS = "used_sats"
+        const val KEY_VISIBLE_SATS = "visible_sats"
     }
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        updateAllWidgets(context)
+        updateAllWidgets(context, null)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -56,10 +56,12 @@ class GpsWidgetProvider : AppWidgetProvider() {
                 } else {
                     cancelTick(context)
                 }
-                updateAllWidgets(context)
+                val pending = goAsync()
+                updateAllWidgets(context, pending)
             }
             ACTION_TICK, AppWidgetManager.ACTION_APPWIDGET_UPDATE -> {
-                updateAllWidgets(context)
+                val pending = goAsync()
+                updateAllWidgets(context, pending)
             }
         }
     }
@@ -69,10 +71,13 @@ class GpsWidgetProvider : AppWidgetProvider() {
     }
 
     @SuppressLint("MissingPermission")
-    private fun updateAllWidgets(context: Context) {
+    private fun updateAllWidgets(context: Context, pendingResult: BroadcastReceiver.PendingResult?) {
         val manager = AppWidgetManager.getInstance(context)
         val ids = manager.getAppWidgetIds(ComponentName(context, GpsWidgetProvider::class.java))
-        if (ids.isEmpty()) return
+        if (ids.isEmpty()) {
+            try { pendingResult?.finish() } catch (_: Exception) { }
+            return
+        }
 
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val isEnabled = prefs.getBoolean(KEY_ENABLED, true)
@@ -101,6 +106,7 @@ class GpsWidgetProvider : AppWidgetProvider() {
             views.setTextViewText(R.id.txt_satellites, "")
             views.setTextViewText(R.id.txt_coords, "")
             manager.updateAppWidget(ids, views)
+            try { pendingResult?.finish() } catch (_: Exception) { }
             return
         }
 
@@ -122,8 +128,11 @@ class GpsWidgetProvider : AppWidgetProvider() {
             views.setTextViewText(R.id.txt_satellites, "S: --/-- ±--m")
             views.setTextViewText(R.id.txt_coords, "")
             manager.updateAppWidget(ids, views)
+            try { pendingResult?.finish() } catch (_: Exception) { }
             return
         }
+
+        manager.updateAppWidget(ids, views)
 
         val lm = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
 
@@ -139,29 +148,42 @@ class GpsWidgetProvider : AppWidgetProvider() {
         }
 
         if (bestLocation != null) {
-            renderLocation(context, manager, ids, views, bestLocation)
+            renderLocation(context, manager, ids, bestLocation, fetchGeocode = true)
         } else {
-            views.setViewVisibility(R.id.icon_no_gps, View.VISIBLE)
-            views.setTextViewText(R.id.txt_altitude, "-- m")
-            views.setTextViewText(R.id.txt_satellites, "S: 0/0 ±--m")
-            manager.updateAppWidget(ids, views)
+            val noLocViews = RemoteViews(context.packageName, R.layout.widget_layout)
+            noLocViews.setViewVisibility(R.id.icon_no_gps, View.VISIBLE)
+            noLocViews.setTextViewText(R.id.txt_altitude, "-- m")
+            noLocViews.setTextViewText(R.id.txt_satellites, "S: 0/0 ±--m")
+            manager.partiallyUpdateAppWidget(ids, noLocViews)
         }
+
         if (hasFine && lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+            val mainHandler = Handler(Looper.getMainLooper())
+            var currentLocation: Location? = bestLocation
+
             val gnssCallback = object : GnssStatus.Callback() {
                 override fun onSatelliteStatusChanged(status: GnssStatus) {
-                    lastVisibleSats = status.satelliteCount
+                    val visible = status.satelliteCount
                     var used = 0
-                    for (i in 0 until lastVisibleSats) {
+                    for (i in 0 until visible) {
                         if (status.usedInFix(i)) used++
                     }
-                    lastUsedSats = used
+                    prefs.edit()
+                        .putInt(KEY_USED_SATS, used)
+                        .putInt(KEY_VISIBLE_SATS, visible)
+                        .apply()
+
+                    val acc = if (currentLocation?.hasAccuracy() == true) currentLocation!!.accuracy.toInt() else 0
+                    val satViews = RemoteViews(context.packageName, R.layout.widget_layout)
+                    satViews.setTextViewText(R.id.txt_satellites, "S: $used/$visible ±${acc}m")
+                    manager.partiallyUpdateAppWidget(ids, satViews)
                 }
             }
 
             val locListener = object : LocationListener {
                 override fun onLocationChanged(location: Location) {
-                    val freshViews = RemoteViews(context.packageName, R.layout.widget_layout)
-                    renderLocation(context, manager, ids, freshViews, location)
+                    currentLocation = location
+                    renderLocation(context, manager, ids, location, fetchGeocode = true)
                 }
                 override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
                 override fun onProviderEnabled(provider: String) {}
@@ -173,18 +195,25 @@ class GpsWidgetProvider : AppWidgetProvider() {
                     lm.registerGnssStatusCallback(ContextCompat.getMainExecutor(context), gnssCallback)
                 } else {
                     @Suppress("DEPRECATION")
-                    lm.registerGnssStatusCallback(gnssCallback)
+                    lm.registerGnssStatusCallback(gnssCallback, mainHandler)
                 }
 
                 lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 500L, 0f, locListener, Looper.getMainLooper())
 
-                Handler(Looper.getMainLooper()).postDelayed({
+                mainHandler.postDelayed({
                     try {
                         lm.removeUpdates(locListener)
                         lm.unregisterGnssStatusCallback(gnssCallback)
                     } catch (_: Exception) { }
-                }, 4000L)
-            } catch (_: Exception) { }
+                    finally {
+                        try { pendingResult?.finish() } catch (_: Exception) { }
+                    }
+                }, 6000L)
+            } catch (_: Exception) {
+                try { pendingResult?.finish() } catch (_: Exception) { }
+            }
+        } else {
+            try { pendingResult?.finish() } catch (_: Exception) { }
         }
     }
 
@@ -192,9 +221,14 @@ class GpsWidgetProvider : AppWidgetProvider() {
         context: Context,
         manager: AppWidgetManager,
         ids: IntArray,
-        views: RemoteViews,
-        location: Location
+        location: Location,
+        fetchGeocode: Boolean
     ) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val usedSats = prefs.getInt(KEY_USED_SATS, 0)
+        val visibleSats = prefs.getInt(KEY_VISIBLE_SATS, 0)
+
+        val views = RemoteViews(context.packageName, R.layout.widget_layout)
         views.setViewVisibility(R.id.icon_no_gps, View.GONE)
 
         val lat = location.latitude
@@ -203,9 +237,11 @@ class GpsWidgetProvider : AppWidgetProvider() {
         val acc = if (location.hasAccuracy()) location.accuracy.toInt() else 0
 
         views.setTextViewText(R.id.txt_altitude, if (location.hasAltitude()) "$alt m" else "-- m")
-        views.setTextViewText(R.id.txt_satellites, "S: $lastUsedSats/$lastVisibleSats ±${acc}m")
+        views.setTextViewText(R.id.txt_satellites, "S: $usedSats/$visibleSats ±${acc}m")
         views.setTextViewText(R.id.txt_coords, String.format(Locale.US, "%.4f°, %.4f°", lat, lon))
-        manager.updateAppWidget(ids, views)
+        manager.partiallyUpdateAppWidget(ids, views)
+
+        if (!fetchGeocode) return
 
         thread {
             var placeName = ""
