@@ -33,9 +33,9 @@
     <!-- OBLÝ VYPÍNAČ ON/OFF V PRAVOM HORNOM ROHU -->
     <TextView
         android:id="@+id/btn_toggle"
-        android:layout_width="68dp"
-        android:layout_height="68dp"
-        android:layout_gravity="top|end"
+        android:layout_width="62dp"
+        android:layout_height="62dp"
+        android:layout_gravity="bottom|start"
         android:background="@drawable/bg_corner_circle"
         android:gravity="top|end"
         android:paddingTop="12dp"
