@@ -30,19 +30,17 @@
             android:visibility="gone" />
     </LinearLayout>
 
-    <!-- OBLÝ VYPÍNAČ ON/OFF V PRAVOM HORNOM ROHU -->
+    <!-- ŠTVORCOVÝ VYPÍNAČ ON/OFF NALEPENÝ V ĽAVOM DOLNOM ROHU -->
     <TextView
         android:id="@+id/btn_toggle"
-        android:layout_width="62dp"
-        android:layout_height="62dp"
+        android:layout_width="54dp"
+        android:layout_height="54dp"
         android:layout_gravity="bottom|start"
         android:background="@drawable/bg_corner_circle"
-        android:gravity="top|end"
-        android:paddingTop="12dp"
-        android:paddingEnd="12dp"
+        android:gravity="center"
         android:text="ON"
         android:textColor="#FFFFFF"
-        android:textSize="13sp"
+        android:textSize="14sp"
         android:textStyle="bold" />
 
     <!-- TEXTY ZAROVNANÉ VPRAVO DOLU -->
