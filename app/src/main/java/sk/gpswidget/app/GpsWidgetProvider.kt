@@ -216,7 +216,6 @@ class GpsWidgetProvider : AppWidgetProvider() {
             try { pendingResult?.finish() } catch (_: Exception) { }
         }
     }
-
     private fun renderLocation(
         context: Context,
         manager: AppWidgetManager,
@@ -308,6 +307,7 @@ class GpsWidgetProvider : AppWidgetProvider() {
             }
             manager.partiallyUpdateAppWidget(ids, updatedViews)
         }
+    }
 
     private fun scheduleNextTick(context: Context) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -341,6 +341,7 @@ class GpsWidgetProvider : AppWidgetProvider() {
         val pendingIntent = PendingIntent.getBroadcast(context, 1, intent, flags)
         alarmManager.cancel(pendingIntent)
     }
+
     private fun getCardinalDirection(bearing: Float): String {
         val directions = arrayOf("S", "SV", "V", "JV", "J", "JZ", "Z", "SZ")
         val index = Math.round(((bearing % 360) / 45.0)).toInt() % 8
