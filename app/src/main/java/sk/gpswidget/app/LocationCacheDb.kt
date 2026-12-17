@@ -37,6 +37,9 @@ class LocationCacheDb(context: Context) : SQLiteOpenHelper(
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
 
     fun savePlace(lat: Double, lon: Double, name: String) {
+        // Ak už v okruhu 20m máme uložený presne tento istý názov, neukladáme duplicitu
+        if (findNearest(lat, lon, 20f) == name) return
+
         val cv = ContentValues().apply {
             put("lat", lat)
             put("lon", lon)
