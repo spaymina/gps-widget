@@ -254,7 +254,7 @@ class GpsWidgetProvider : AppWidgetProvider() {
 
         thread {
             val db = LocationCacheDb(context)
-            var placeName = db.findNearest(lat, lon, 350f) ?: ""
+            var placeName = db.findNearest(lat, lon, 20f) ?: ""
             var isOffline = false
 
             if (placeName.isEmpty()) {
