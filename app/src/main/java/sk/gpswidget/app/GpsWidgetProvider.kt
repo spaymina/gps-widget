@@ -254,45 +254,52 @@ class GpsWidgetProvider : AppWidgetProvider() {
         if (!fetchGeocode) return
 
         thread {
-            var placeName = ""
+            val db = LocationCacheDb(context)
+            var placeName = db.findNearest(lat, lon, 350f) ?: ""
             var isOffline = false
-            try {
-                if (Geocoder.isPresent()) {
-                    val geocoder = Geocoder(context, Locale.getDefault())
-                    @Suppress("DEPRECATION")
-                    val list = geocoder.getFromLocation(lat, lon, 1)
-                    if (!list.isNullOrEmpty()) {
-                        val addr = list[0]
-                        val city = addr.locality ?: addr.subAdminArea ?: addr.adminArea
-                        val street = addr.thoroughfare
-                        val countryCode = addr.countryCode // Vráti 2-písmenový kód štátu (napr. SK, CZ, DK, DE)
 
-                        val cityWithCountry = when {
-                            !city.isNullOrBlank() && !countryCode.isNullOrBlank() -> "$city ($countryCode)"
-                            !city.isNullOrBlank() -> city
-                            !countryCode.isNullOrBlank() -> "($countryCode)"
-                            else -> ""
+            if (placeName.isEmpty()) {
+                try {
+                    if (Geocoder.isPresent()) {
+                        val geocoder = Geocoder(context, Locale.getDefault())
+                        @Suppress("DEPRECATION")
+                        val list = geocoder.getFromLocation(lat, lon, 1)
+                        if (!list.isNullOrEmpty()) {
+                            val addr = list[0]
+                            val city = addr.locality ?: addr.subAdminArea ?: addr.adminArea
+                            val street = addr.thoroughfare
+                            val countryCode = addr.countryCode
+
+                            val cityWithCountry = when {
+                                !city.isNullOrBlank() && !countryCode.isNullOrBlank() -> "$city ($countryCode)"
+                                !city.isNullOrBlank() -> city
+                                !countryCode.isNullOrBlank() -> "($countryCode)"
+                                else -> ""
+                            }
+
+                            placeName = when {
+                                !street.isNullOrBlank() && cityWithCountry.isNotBlank() -> "$street\n$cityWithCountry"
+                                !street.isNullOrBlank() -> street
+                                cityWithCountry.isNotBlank() -> cityWithCountry
+                                else -> addr.getAddressLine(0) ?: ""
+                            }
+
+                            if (placeName.isNotBlank()) {
+                                db.savePlace(lat, lon, placeName)
+                            }
+                        } else {
+                            isOffline = true
                         }
-
-                        placeName = when {
-                            !street.isNullOrBlank() && cityWithCountry.isNotBlank() -> "$street\n$cityWithCountry"
-                            !street.isNullOrBlank() -> street
-                            cityWithCountry.isNotBlank() -> cityWithCountry
-                            else -> addr.getAddressLine(0) ?: ""
-                        }
-
                     } else {
                         isOffline = true
                     }
-                } else {
+                } catch (_: Exception) {
                     isOffline = true
                 }
-            } catch (_: Exception) {
-                isOffline = true
             }
 
             val updatedViews = RemoteViews(context.packageName, R.layout.widget_layout)
-            if (isOffline) {
+            if (isOffline && placeName.isEmpty()) {
                 updatedViews.setViewVisibility(R.id.icon_no_wifi, View.VISIBLE)
                 updatedViews.setTextViewText(R.id.txt_location, "")
             } else {
@@ -301,7 +308,6 @@ class GpsWidgetProvider : AppWidgetProvider() {
             }
             manager.partiallyUpdateAppWidget(ids, updatedViews)
         }
-    }
 
     private fun scheduleNextTick(context: Context) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
