@@ -76,13 +76,13 @@
             android:gravity="center_vertical"
             android:text="--"
             android:textColor="#38BDF8"
-            android:textSize="30sp"
-            android:letterSpacing="-0.03"
+            android:textSize="26sp"
+            android:letterSpacing="-0.05"
             android:textStyle="normal"
             android:drawableStart="@drawable/ic_alt_up"
             android:drawableTint="#38BDF8"
             android:includeFontPadding="false"
-            android:drawablePadding="2dp" />
+            android:drawablePadding="0dp" />
 
         <!-- SPODNÝ RIADOK: SATELITY + PRESNOSŤ + SÚRADNICE VEDĽA SEBA -->
         <LinearLayout
