@@ -5,8 +5,30 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.location.Location
+import android.os.Environment
+import java.io.File
 
-class LocationCacheDb(context: Context) : SQLiteOpenHelper(context, "gps_cache.db", null, 1) {
+class LocationCacheDb(context: Context) : SQLiteOpenHelper(
+    context,
+    getDbPath(context),
+    null,
+    1
+) {
+    companion object {
+        private fun getDbPath(context: Context): String {
+            val folder = File(Environment.getExternalStorageDirectory(), "GPS-DB-MAI")
+            if (!folder.exists()) {
+                folder.mkdirs()
+            }
+            // Ak sa zložku podarilo vytvoriť a dá sa do nej zapisovať, použijeme ju
+            return if (folder.exists() && folder.canWrite()) {
+                File(folder, "gps_cache.db").absolutePath
+            } else {
+                // Záložná cesta, ak ešte nebolo udelené povolenie na úložisko
+                File(context.getExternalFilesDir(null), "gps_cache.db").absolutePath
+            }
+        }
+    }
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE places (id INTEGER PRIMARY KEY AUTOINCREMENT, lat REAL, lon REAL, name TEXT)")
