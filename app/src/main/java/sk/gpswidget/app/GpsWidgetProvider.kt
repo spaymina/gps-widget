@@ -36,6 +36,13 @@ class GpsWidgetProvider : AppWidgetProvider() {
         const val KEY_ENABLED = "is_enabled"
         const val KEY_USED_SATS = "used_sats"
         const val KEY_VISIBLE_SATS = "visible_sats"
+        const val KEY_LAST_GEO_LAT = "last_geo_lat"
+        const val KEY_LAST_GEO_LON = "last_geo_lon"
+        const val KEY_LAST_GEO_NAME = "last_geo_name"
+
+        private var activeLocListener: LocationListener? = null
+        private var activeGnssCallback: GnssStatus.Callback? = null
+        private var isGeocodingRunning = false
     }
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
@@ -55,6 +62,7 @@ class GpsWidgetProvider : AppWidgetProvider() {
                     scheduleNextTick(context)
                 } else {
                     cancelTick(context)
+                    cleanupGps(context)
                 }
                 val pending = goAsync()
                 updateAllWidgets(context, pending)
@@ -68,6 +76,21 @@ class GpsWidgetProvider : AppWidgetProvider() {
 
     override fun onDisabled(context: Context) {
         cancelTick(context)
+        cleanupGps(context)
+    }
+
+    private fun cleanupGps(context: Context) {
+        try {
+            val lm = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+            activeLocListener?.let {
+                lm.removeUpdates(it)
+                activeLocListener = null
+            }
+            activeGnssCallback?.let {
+                lm.unregisterGnssStatusCallback(it)
+                activeGnssCallback = null
+            }
+        } catch (_: Exception) { }
     }
 
     @SuppressLint("MissingPermission")
@@ -135,6 +158,7 @@ class GpsWidgetProvider : AppWidgetProvider() {
         manager.updateAppWidget(ids, views)
 
         val lm = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        cleanupGps(context)
 
         val providers = lm.getProviders(true)
         var bestLocation: Location? = null
@@ -190,6 +214,9 @@ class GpsWidgetProvider : AppWidgetProvider() {
                 override fun onProviderDisabled(provider: String) {}
             }
 
+            activeGnssCallback = gnssCallback
+            activeLocListener = locListener
+
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     lm.registerGnssStatusCallback(ContextCompat.getMainExecutor(context), gnssCallback)
@@ -199,23 +226,19 @@ class GpsWidgetProvider : AppWidgetProvider() {
                 }
 
                 lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 500L, 0f, locListener, Looper.getMainLooper())
-
                 mainHandler.postDelayed({
-                    try {
-                        lm.removeUpdates(locListener)
-                        lm.unregisterGnssStatusCallback(gnssCallback)
-                    } catch (_: Exception) { }
-                    finally {
-                        try { pendingResult?.finish() } catch (_: Exception) { }
-                    }
-                }, 6000L)
+                    cleanupGps(context)
+                    try { pendingResult?.finish() } catch (_: Exception) { }
+                }, 4000L)
             } catch (_: Exception) {
+                cleanupGps(context)
                 try { pendingResult?.finish() } catch (_: Exception) { }
             }
         } else {
             try { pendingResult?.finish() } catch (_: Exception) { }
         }
     }
+
     private fun renderLocation(
         context: Context,
         manager: AppWidgetManager,
@@ -238,7 +261,7 @@ class GpsWidgetProvider : AppWidgetProvider() {
         val lon = location.longitude
         val alt = if (location.hasAltitude()) (location.altitude - 38.0).toInt() else 0
         val acc = if (location.hasAccuracy()) location.accuracy.toInt() else 0
-        
+
         val altText = if (location.hasAltitude()) "$alt" else "--"
         val dirText = if (location.hasBearing() && (!location.hasSpeed() || location.speed > 1.0f)) {
             " • ${getCardinalDirection(location.bearing)} (${location.bearing.toInt()}°)"
@@ -252,60 +275,91 @@ class GpsWidgetProvider : AppWidgetProvider() {
 
         if (!fetchGeocode) return
 
+        val lastGeoLat = prefs.getFloat(KEY_LAST_GEO_LAT, 0f).toDouble()
+        val lastGeoLon = prefs.getFloat(KEY_LAST_GEO_LON, 0f).toDouble()
+        val lastGeoName = prefs.getString(KEY_LAST_GEO_NAME, "") ?: ""
+
+        if (lastGeoLat != 0.0 && lastGeoLon != 0.0 && lastGeoName.isNotEmpty()) {
+            val results = FloatArray(1)
+            Location.distanceBetween(lat, lon, lastGeoLat, lastGeoLon, results)
+            if (results[0] < 30f) {
+                val cachedViews = RemoteViews(context.packageName, R.layout.widget_layout)
+                cachedViews.setViewVisibility(R.id.icon_no_wifi, View.GONE)
+                cachedViews.setTextViewText(R.id.txt_location, lastGeoName)
+                manager.partiallyUpdateAppWidget(ids, cachedViews)
+                return
+            }
+        }
+
+        if (isGeocodingRunning) return
+        isGeocodingRunning = true
+
         thread {
-            val db = LocationCacheDb(context)
-            var placeName = db.findNearest(lat, lon, 20f) ?: ""
-            var isOffline = false
+            try {
+                val db = LocationCacheDb(context)
+                var placeName = db.findNearest(lat, lon, 20f) ?: ""
+                var isOffline = false
 
-            if (placeName.isEmpty()) {
-                try {
-                    if (Geocoder.isPresent()) {
-                        val geocoder = Geocoder(context, Locale.getDefault())
-                        @Suppress("DEPRECATION")
-                        val list = geocoder.getFromLocation(lat, lon, 1)
-                        if (!list.isNullOrEmpty()) {
-                            val addr = list[0]
-                            val city = addr.locality ?: addr.subAdminArea ?: addr.adminArea
-                            val street = addr.thoroughfare
-                            val countryCode = addr.countryCode
+                if (placeName.isEmpty()) {
+                    try {
+                        if (Geocoder.isPresent()) {
+                            val geocoder = Geocoder(context, Locale.getDefault())
+                            @Suppress("DEPRECATION")
+                            val list = geocoder.getFromLocation(lat, lon, 1)
+                            if (!list.isNullOrEmpty()) {
+                                val addr = list[0]
+                                val city = addr.locality ?: addr.subAdminArea ?: addr.adminArea
+                                val street = addr.thoroughfare
+                                val countryCode = addr.countryCode
 
-                            val cityWithCountry = when {
-                                !city.isNullOrBlank() && !countryCode.isNullOrBlank() -> "$city ($countryCode)"
-                                !city.isNullOrBlank() -> city
-                                !countryCode.isNullOrBlank() -> "($countryCode)"
-                                else -> ""
-                            }
+                                val cityWithCountry = when {
+                                    !city.isNullOrBlank() && !countryCode.isNullOrBlank() -> "$city ($countryCode)"
+                                    !city.isNullOrBlank() -> city
+                                    !countryCode.isNullOrBlank() -> "($countryCode)"
+                                    else -> ""
+                                }
 
-                            placeName = when {
-                                !street.isNullOrBlank() && cityWithCountry.isNotBlank() -> "$street\n$cityWithCountry"
-                                !street.isNullOrBlank() -> street
-                                cityWithCountry.isNotBlank() -> cityWithCountry
-                                else -> addr.getAddressLine(0) ?: ""
-                            }
+                                placeName = when {
+                                    !street.isNullOrBlank() && cityWithCountry.isNotBlank() -> "$street\n$cityWithCountry"
+                                    !street.isNullOrBlank() -> street
+                                    cityWithCountry.isNotBlank() -> cityWithCountry
+                                    else -> addr.getAddressLine(0) ?: ""
+                                }
 
-                            if (placeName.isNotBlank()) {
-                                db.savePlace(lat, lon, placeName)
+                                if (placeName.isNotBlank()) {
+                                    db.savePlace(lat, lon, placeName)
+                                }
+                            } else {
+                                isOffline = true
                             }
                         } else {
                             isOffline = true
                         }
-                    } else {
+                    } catch (_: Exception) {
                         isOffline = true
                     }
-                } catch (_: Exception) {
-                    isOffline = true
                 }
-            }
 
-            val updatedViews = RemoteViews(context.packageName, R.layout.widget_layout)
-            if (isOffline && placeName.isEmpty()) {
-                updatedViews.setViewVisibility(R.id.icon_no_wifi, View.VISIBLE)
-                updatedViews.setTextViewText(R.id.txt_location, "")
-            } else {
-                updatedViews.setViewVisibility(R.id.icon_no_wifi, View.GONE)
-                updatedViews.setTextViewText(R.id.txt_location, placeName)
+                if (placeName.isNotBlank()) {
+                    prefs.edit()
+                        .putFloat(KEY_LAST_GEO_LAT, lat.toFloat())
+                        .putFloat(KEY_LAST_GEO_LON, lon.toFloat())
+                        .putString(KEY_LAST_GEO_NAME, placeName)
+                        .apply()
+                }
+
+                val updatedViews = RemoteViews(context.packageName, R.layout.widget_layout)
+                if (isOffline && placeName.isEmpty()) {
+                    updatedViews.setViewVisibility(R.id.icon_no_wifi, View.VISIBLE)
+                    updatedViews.setTextViewText(R.id.txt_location, "")
+                } else {
+                    updatedViews.setViewVisibility(R.id.icon_no_wifi, View.GONE)
+                    updatedViews.setTextViewText(R.id.txt_location, placeName)
+                }
+                manager.partiallyUpdateAppWidget(ids, updatedViews)
+            } finally {
+                isGeocodingRunning = false
             }
-            manager.partiallyUpdateAppWidget(ids, updatedViews)
         }
     }
 
