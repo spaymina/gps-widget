@@ -36,10 +36,9 @@
         android:layout_width="54dp"
         android:layout_height="54dp"
         android:layout_gravity="bottom|start"
-        android:background="@drawable/bg_corner_circle"
         android:gravity="center"
         android:text="ON"
-        android:textColor="#FFFFFF"
+        android:textColor="#94A3B8"
         android:textSize="14sp"
         android:textStyle="bold" />
 
