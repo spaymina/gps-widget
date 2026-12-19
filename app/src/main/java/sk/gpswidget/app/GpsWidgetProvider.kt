@@ -121,7 +121,6 @@ class GpsWidgetProvider : AppWidgetProvider() {
         if (!isEnabled) {
             views.setTextViewText(R.id.btn_toggle, "OFF")
             views.setTextColor(R.id.btn_toggle, Color.parseColor("#88FFFFFF"))
-            views.setInt(R.id.btn_toggle, "setBackgroundResource", android.R.color.transparent)
             views.setViewVisibility(R.id.icon_no_gps, View.GONE)
             views.setViewVisibility(R.id.icon_no_wifi, View.GONE)
             views.setTextViewText(R.id.txt_location, "")
@@ -134,8 +133,7 @@ class GpsWidgetProvider : AppWidgetProvider() {
         }
 
         views.setTextViewText(R.id.btn_toggle, "ON")
-        views.setTextColor(R.id.btn_toggle, Color.WHITE)
-        views.setInt(R.id.btn_toggle, "setBackgroundResource", R.drawable.bg_corner_circle)
+        views.setTextColor(R.id.btn_toggle, Color.parseColor("#1E293B")) // Tmavé písmo pri zapnutí
         scheduleNextTick(context)
 
         val hasFine = Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
