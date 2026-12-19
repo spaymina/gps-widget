@@ -38,7 +38,7 @@
         android:layout_gravity="bottom|start"
         android:gravity="center"
         android:text="ON"
-        android:textColor="#94A3B8"
+        android:textColor="#475569"
         android:textSize="14sp"
         android:textStyle="bold" />
 
