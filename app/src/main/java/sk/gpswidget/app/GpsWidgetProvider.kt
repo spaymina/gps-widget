@@ -307,21 +307,13 @@ class GpsWidgetProvider : AppWidgetProvider() {
                             val list = geocoder.getFromLocation(lat, lon, 1)
                             if (!list.isNullOrEmpty()) {
                                 val addr = list[0]
-                                val city = addr.locality ?: addr.subAdminArea ?: addr.adminArea
-                                val street = addr.thoroughfare
-                                val countryCode = addr.countryCode
-
-                                val cityWithCountry = when {
-                                    !city.isNullOrBlank() && !countryCode.isNullOrBlank() -> "$city ($countryCode)"
-                                    !city.isNullOrBlank() -> city
-                                    !countryCode.isNullOrBlank() -> "($countryCode)"
-                                    else -> ""
-                                }
+                                val city = addr.locality ?: addr.subAdminArea ?: addr.adminArea ?: ""
+                                val street = addr.thoroughfare ?: ""
 
                                 placeName = when {
-                                    !street.isNullOrBlank() && cityWithCountry.isNotBlank() -> "$street\n$cityWithCountry"
-                                    !street.isNullOrBlank() -> street
-                                    cityWithCountry.isNotBlank() -> cityWithCountry
+                                    street.isNotBlank() && city.isNotBlank() -> "$street\n$city"
+                                    street.isNotBlank() -> street
+                                    city.isNotBlank() -> city
                                     else -> addr.getAddressLine(0) ?: ""
                                 }
 
