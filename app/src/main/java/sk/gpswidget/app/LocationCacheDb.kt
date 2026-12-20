@@ -9,25 +9,28 @@ import android.os.Environment
 import java.io.File
 
 class LocationCacheDb(context: Context) : SQLiteOpenHelper(
-    context, getDbPath(context), null, 2 // Zvýšená verzia DB na 2 kvôli indexu
+    context, getDbPath(context), null, 2
 ) {
     companion object {
-        private fun getDbPath(context: Context): String {
+        fun getStorageFolder(context: Context): File {
             val folder = File(Environment.getExternalStorageDirectory(), "GPS-DB-MAI")
             if (!folder.exists()) {
                 folder.mkdirs()
             }
             return if (folder.exists() && folder.canWrite()) {
-                File(folder, "gps_cache.db").absolutePath
+                folder
             } else {
-                File(context.getExternalFilesDir(null), "gps_cache.db").absolutePath
+                context.getExternalFilesDir(null) ?: context.filesDir
             }
+        }
+
+        private fun getDbPath(context: Context): String {
+            return File(getStorageFolder(context), "gps_cache.db").absolutePath
         }
     }
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE places (id INTEGER PRIMARY KEY AUTOINCREMENT, lat REAL, lon REAL, name TEXT)")
-        // Index pre výrazné zrýchlenie vyhľadávania podľa súradníc
         db.execSQL("CREATE INDEX idx_coords ON places(lat, lon)")
     }
 
@@ -38,7 +41,6 @@ class LocationCacheDb(context: Context) : SQLiteOpenHelper(
     }
 
     fun savePlace(lat: Double, lon: Double, name: String) {
-        // Ak už v okruhu 40m máme uložený presne tento istý názov, neukladáme duplicitu
         if (findNearest(lat, lon, 40f) == name) return
 
         val cv = ContentValues().apply {
@@ -50,7 +52,6 @@ class LocationCacheDb(context: Context) : SQLiteOpenHelper(
     }
 
     fun findNearest(currentLat: Double, currentLon: Double, maxMeters: Float = 100f): String? {
-        // Rýchly štvorcový filter cca +- 500 metrov (1 stupeň je cca 111 km)
         val delta = 0.005
         val args = arrayOf(
             (currentLat - delta).toString(),
@@ -83,24 +84,89 @@ class LocationCacheDb(context: Context) : SQLiteOpenHelper(
     }
 
     /**
-     * Pomocná metóda na rýchle vloženie zoznamu vlastných bodov naraz.
-     * Príklad použitia: db.importPlaces(listOf(Triple(48.148, 17.107, "Hlavná ulica")))
+     * Načíta súbor import.txt z priečinka GPS-DB-MAI.
+     * Vráti textový výsledok (koľko pridal a koľko upravil).
      */
-    fun importPlaces(places: List<Triple<Double, Double, String>>) {
+    fun importFromTextFile(context: Context): String {
+        val folder = getStorageFolder(context)
+        val file = File(folder, "import.txt")
+
+        // Ak súbor neexistuje, vytvoríme šablónu, aby si ju mohol ľahko upraviť
+        if (!file.exists()) {
+            file.writeText(
+                "# Formát: sirka;dlzka;Ulica|Mesto (STAT)\n" +
+                "# Riadky začínajúce # sa ignorujú\n" +
+                "48.148598;17.107748;Hlavné námestie|Bratislava (SK)\n"
+            )
+            return "Vytvorený vzorový súbor:\n${file.absolutePath}\n\nUprav ho a klikni znova."
+        }
+
+        val lines = file.readLines(Charsets.UTF_8)
+        var added = 0
+        var updated = 0
+
         val db = writableDatabase
         db.beginTransaction()
         try {
-            for ((lat, lon, name) in places) {
-                val cv = ContentValues().apply {
-                    put("lat", lat)
-                    put("lon", lon)
-                    put("name", name)
+            for (rawLine in lines) {
+                val line = rawLine.trim()
+                if (line.isEmpty() || line.startsWith("#")) continue
+
+                val parts = line.split(";")
+                if (parts.size >= 3) {
+                    val lat = parts[0].trim().replace(",", ".").toDoubleOrNull()
+                    val lon = parts[1].trim().replace(",", ".").toDoubleOrNull()
+                    // Znak '|' nahradíme za nový riadok, aby to sedelo s formátom widgetu
+                    val newName = parts[2].trim().replace("|", "\n")
+
+                    if (lat != null && lon != null && newName.isNotEmpty()) {
+                        val existingId = findPlaceIdWithin(db, lat, lon, 30f)
+                        val cv = ContentValues().apply {
+                            put("lat", lat)
+                            put("lon", lon)
+                            put("name", newName)
+                        }
+
+                        if (existingId != null) {
+                            db.update("places", cv, "id = ?", arrayOf(existingId.toString()))
+                            updated++
+                        } else {
+                            db.insert("places", null, cv)
+                            added++
+                        }
+                    }
                 }
-                db.insert("places", null, cv)
             }
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
         }
+
+        return "Import hotový!\nPridaných: $added | Upravených: $updated\nCesta: ${file.absolutePath}"
+    }
+
+    private fun findPlaceIdWithin(db: SQLiteDatabase, lat: Double, lon: Double, maxMeters: Float): Long? {
+        val delta = 0.001
+        val cursor = db.rawQuery(
+            "SELECT id, lat, lon FROM places WHERE lat BETWEEN ? AND ? AND lon BETWEEN ? AND ?",
+            arrayOf(
+                (lat - delta).toString(), (lat + delta).toString(),
+                (lon - delta).toString(), (lon + delta).toString()
+            )
+        )
+        var bestId: Long? = null
+        var bestDist = maxMeters
+        val res = FloatArray(1)
+
+        cursor.use {
+            while (it.moveToNext()) {
+                Location.distanceBetween(lat, lon, it.getDouble(1), it.getDouble(2), res)
+                if (res[0] <= bestDist) {
+                    bestDist = res[0]
+                    bestId = it.getLong(0)
+                }
+            }
+        }
+        return bestId
     }
 }
