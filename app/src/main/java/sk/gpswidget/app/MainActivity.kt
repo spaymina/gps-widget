@@ -48,6 +48,13 @@ class MainActivity : Activity() {
             }
         }
 
+        val btnExport = Button(this).apply {
+            text = "Exportovať databázu do export.txt"
+            setOnClickListener {
+                runExport()
+            }
+        }
+
         statusText = TextView(this).apply {
             text = ""
             textSize = 15f
@@ -57,6 +64,7 @@ class MainActivity : Activity() {
         layout.addView(info)
         layout.addView(btnPerm)
         layout.addView(btnImport)
+        layout.addView(btnExport)
         layout.addView(statusText)
         setContentView(layout)
 
@@ -68,7 +76,6 @@ class MainActivity : Activity() {
         try {
             val resultMessage = db.importFromTextFile(this)
             statusText.text = resultMessage
-            // Vymažeme poslednú kešovanú polohu vo widgete, aby hneď načítal nové dáta z DB
             getSharedPreferences(GpsWidgetProvider.PREFS_NAME, MODE_PRIVATE)
                 .edit()
                 .remove(GpsWidgetProvider.KEY_LAST_GEO_NAME)
@@ -76,6 +83,17 @@ class MainActivity : Activity() {
             triggerWidgetUpdate()
         } catch (e: Exception) {
             statusText.text = "Chyba pri importe: ${e.message}"
+        } finally {
+            db.close()
+        }
+    }
+
+    private fun runExport() {
+        val db = LocationCacheDb(this)
+        try {
+            statusText.text = db.exportToTextFile(this)
+        } catch (e: Exception) {
+            statusText.text = "Chyba pri exporte: ${e.message}"
         } finally {
             db.close()
         }
@@ -100,14 +118,12 @@ class MainActivity : Activity() {
             }
         }
 
-        // Na Androide 10+ pýtame polohu na pozadí samostatne (inak ju systém odignoruje)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             if (checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) != PackageManager.PERMISSION_GRANTED) {
                 requestPermissions(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), 102)
             }
         }
 
-        // Na Androide 11+ otvoríme povolenie pre prístup k priečinku GPS-DB-MAI v hlavnom úložisku
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) {
             try {
                 val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
