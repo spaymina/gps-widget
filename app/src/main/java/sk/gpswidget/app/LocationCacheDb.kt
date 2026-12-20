@@ -145,6 +145,28 @@ class LocationCacheDb(context: Context) : SQLiteOpenHelper(
         return "Import hotový!\nPridaných: $added | Upravených: $updated\nCesta: ${file.absolutePath}"
     }
 
+    fun exportToTextFile(context: Context): String {
+        val folder = getStorageFolder(context)
+        val file = File(folder, "export.txt")
+
+        val cursor = readableDatabase.rawQuery("SELECT lat, lon, name FROM places ORDER BY id ASC", null)
+        val lines = mutableListOf<String>()
+        lines.add("# Export z databázy (Formát: sirka;dlzka;Ulica|Mesto)")
+
+        cursor.use {
+            while (it.moveToNext()) {
+                val lat = it.getDouble(0)
+                val lon = it.getDouble(1)
+                // Zalomenie riadku zmeníme späť na '|', aby sa dal súbor hneď použiť na import
+                val name = it.getString(2).replace("\n", "|")
+                lines.add("$lat;$lon;$name")
+            }
+        }
+
+        file.writeText(lines.joinToString("\n"), Charsets.UTF_8)
+        return "Export hotový (${lines.size - 1} záznamov):\n${file.absolutePath}"
+    }
+    
     private fun findPlaceIdWithin(db: SQLiteDatabase, lat: Double, lon: Double, maxMeters: Float): Long? {
         val delta = 0.001
         val cursor = db.rawQuery(
