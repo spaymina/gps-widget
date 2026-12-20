@@ -224,10 +224,16 @@ class GpsWidgetProvider : AppWidgetProvider() {
                 }
 
                 lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 500L, 0f, locListener, Looper.getMainLooper())
+                
+                // Ak nemáme čerstvú polohu (mladšiu ako 1 minútu), necháme GPS bežať až 45s kvôli studenému štartu
+                val isColdStart = bestLocation == null || (System.currentTimeMillis() - bestLocation.time > 60_000L)
+                val listenDuration = if (isColdStart) 45_000L else 4_000L
+
                 mainHandler.postDelayed({
                     cleanupGps(context)
                     try { pendingResult?.finish() } catch (_: Exception) { }
-                }, 4000L)
+                }, listenDuration)
+
             } catch (_: Exception) {
                 cleanupGps(context)
                 try { pendingResult?.finish() } catch (_: Exception) { }
