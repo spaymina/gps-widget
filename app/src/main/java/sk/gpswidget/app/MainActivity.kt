@@ -6,11 +6,15 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.Settings
+import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -24,51 +28,89 @@ class MainActivity : Activity() {
 
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#0F172A")) // Tmavé pozadie pre autorádio
             setPadding(48, 48, 48, 48)
         }
 
-        val info = TextView(this).apply {
-            text = "1. Povoľ prístup k polohe a úložisku.\n2. Pridaj widget 'Auto GPS Widget' na plochu rádia."
-            textSize = 18f
-            setPadding(0, 0, 0, 24)
+        val title = TextView(this).apply {
+            text = "AUTO GPS WIDGET"
+            textSize = 20f
+            setTextColor(Color.parseColor("#F8FAFC"))
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            letterSpacing = 0.08f
+            setPadding(0, 0, 0, 12)
         }
 
-        val btnPerm = Button(this).apply {
-            text = "Povoliť GPS, úložisko a aktualizovať widget"
+        val info = TextView(this).apply {
+            text = "1. Povoľ prístup k polohe a súborom.\n2. Pridaj widget na plochu autorádia.\n3. Zmeny v Download/GPS-DB-MAI/import.txt sa načítajú automaticky."
+            textSize = 14f
+            setTextColor(Color.parseColor("#94A3B8"))
+            setLineSpacing(6f, 1.0f)
+            setPadding(0, 0, 0, 36)
+        }
+
+        val btnPerm = createMinimalButton("POVOLIŤ GPS A ÚLOŽISKO", isPrimary = true).apply {
             setOnClickListener {
                 requestPermissionsIfNeeded()
                 triggerWidgetUpdate()
             }
         }
 
-        val btnImport = Button(this).apply {
-            text = "Importovať / aktualizovať ulice z import.txt"
+        val btnImport = createMinimalButton("MANUÁLNE NAČÍTAŤ IMPORT.TXT", isPrimary = false).apply {
             setOnClickListener {
                 runImport()
             }
         }
 
-        val btnExport = Button(this).apply {
-            text = "Exportovať databázu do export.txt"
-            setOnClickListener {
-                runExport()
-            }
-        }
-
         statusText = TextView(this).apply {
-            text = ""
-            textSize = 15f
-            setPadding(0, 32, 0, 0)
+            text = "Cesta: Download/GPS-DB-MAI/import.txt"
+            textSize = 13f
+            setTextColor(Color.parseColor("#38BDF8"))
+            setPadding(0, 24, 0, 0)
         }
 
+        layout.addView(title)
         layout.addView(info)
         layout.addView(btnPerm)
         layout.addView(btnImport)
-        layout.addView(btnExport)
         layout.addView(statusText)
         setContentView(layout)
 
         requestPermissionsIfNeeded()
+    }
+
+    private fun createMinimalButton(label: String, isPrimary: Boolean): Button {
+        val bg = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 8f // Jemne zrazené hranaté rohy
+            if (isPrimary) {
+                setColor(Color.parseColor("#2563EB"))
+                setStroke(2, Color.parseColor("#3B82F6"))
+            } else {
+                setColor(Color.parseColor("#1E293B"))
+                setStroke(2, Color.parseColor("#334155"))
+            }
+        }
+
+        return Button(this).apply {
+            text = label
+            textSize = 14f
+            setTextColor(Color.WHITE)
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            letterSpacing = 0.05f
+            gravity = Gravity.CENTER
+            background = bg
+            isAllCaps = true
+            setPadding(32, 28, 32, 28)
+
+            val params = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = 20
+            }
+            layoutParams = params
+        }
     }
 
     private fun runImport() {
@@ -83,17 +125,6 @@ class MainActivity : Activity() {
             triggerWidgetUpdate()
         } catch (e: Exception) {
             statusText.text = "Chyba pri importe: ${e.message}"
-        } finally {
-            db.close()
-        }
-    }
-
-    private fun runExport() {
-        val db = LocationCacheDb(this)
-        try {
-            statusText.text = db.exportToTextFile(this)
-        } catch (e: Exception) {
-            statusText.text = "Chyba pri exporte: ${e.message}"
         } finally {
             db.close()
         }
