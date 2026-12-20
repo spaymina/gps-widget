@@ -45,7 +45,7 @@ class LocationCacheDb(context: Context) : SQLiteOpenHelper(
 
     fun savePlace(lat: Double, lon: Double, name: String) {
         // Ak už v okruhu 40m máme uložený presne tento istý názov, neukladáme duplicitu
-        if (findNearest(lat, lon, 40f) == name) return
+        if (findNearest(lat, lon, 15f) == name) return
 
         val cv = ContentValues().apply {
             put("lat", lat)
@@ -55,7 +55,7 @@ class LocationCacheDb(context: Context) : SQLiteOpenHelper(
         writableDatabase.insert("places", null, cv)
     }
 
-    fun findNearest(currentLat: Double, currentLon: Double, maxMeters: Float = 100f): String? {
+    fun findNearest(currentLat: Double, currentLon: Double, maxMeters: Float = 35f): String? {
         // Rýchly štvorcový filter cca +- 500 metrov (1 stupeň je cca 111 km)
         val delta = 0.005
         val args = arrayOf(
