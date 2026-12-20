@@ -13,7 +13,8 @@ class LocationCacheDb(context: Context) : SQLiteOpenHelper(
 ) {
     companion object {
         fun getStorageFolder(context: Context): File {
-            val folder = File(Environment.getExternalStorageDirectory(), "GPS-DB-MAI")
+            val downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            val folder = File(downloads, "GPS-DB-MAI")
             if (!folder.exists()) {
                 folder.mkdirs()
             }
@@ -41,7 +42,6 @@ class LocationCacheDb(context: Context) : SQLiteOpenHelper(
     }
 
     fun savePlace(lat: Double, lon: Double, name: String) {
-        // Ukladá bod každých 15 metrov (ideálne pre husté 40m uličky)
         if (findNearest(lat, lon, 15f) == name) return
 
         val cv = ContentValues().apply {
@@ -53,7 +53,6 @@ class LocationCacheDb(context: Context) : SQLiteOpenHelper(
     }
 
     fun findNearest(currentLat: Double, currentLon: Double, maxMeters: Float = 35f): String? {
-        // Štvorcový filter cca +- 200 metrov
         val delta = 0.002
         val args = arrayOf(
             (currentLat - delta).toString(),
@@ -85,15 +84,37 @@ class LocationCacheDb(context: Context) : SQLiteOpenHelper(
         return bestName
     }
 
+    /**
+     * Skontroluje, či bol súbor import.txt zmenený. Ak áno, automaticky ho načíta.
+     */
+    fun autoImportIfChanged(context: Context): Boolean {
+        val file = File(getStorageFolder(context), "import.txt")
+        if (!file.exists()) return false
+
+        val prefs = context.getSharedPreferences(GpsWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE)
+        val lastImportedTime = prefs.getLong("last_import_timestamp", 0L)
+        val currentModifiedTime = file.lastModified()
+
+        if (currentModifiedTime > lastImportedTime) {
+            importFromTextFile(context)
+            prefs.edit()
+                .putLong("last_import_timestamp", currentModifiedTime)
+                .remove(GpsWidgetProvider.KEY_LAST_GEO_NAME)
+                .apply()
+            return true
+        }
+        return false
+    }
+
     fun importFromTextFile(context: Context): String {
         val folder = getStorageFolder(context)
         val file = File(folder, "import.txt")
 
         if (!file.exists()) {
             file.writeText(
-                "# Formát: sirka;dlzka;Ulica|Mesto (STAT)\n" +
+                "# Formát: sirka;dlzka;Ulica|Obec\n" +
                 "# Riadky začínajúce # sa ignorujú\n" +
-                "48.148598;17.107748;Hlavné námestie|Bratislava (SK)\n"
+                "48.148598;17.107748;Hlavné námestie|Bratislava\n"
             )
             return "Vytvorený vzorový súbor:\n${file.absolutePath}\n\nUprav ho a klikni znova."
         }
@@ -138,28 +159,13 @@ class LocationCacheDb(context: Context) : SQLiteOpenHelper(
             db.endTransaction()
         }
 
-        return "Import hotový!\nPridaných: $added | Upravených: $updated\nCesta: ${file.absolutePath}"
-    }
+        // Uložíme čas poslednej úpravy, aby ho auto-import nenačítaval znova
+        context.getSharedPreferences(GpsWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putLong("last_import_timestamp", file.lastModified())
+            .apply()
 
-    fun exportToTextFile(context: Context): String {
-        val folder = getStorageFolder(context)
-        val file = File(folder, "export.txt")
-
-        val cursor = readableDatabase.rawQuery("SELECT lat, lon, name FROM places ORDER BY id ASC", null)
-        val lines = mutableListOf<String>()
-        lines.add("# Export z databázy (Formát: sirka;dlzka;Ulica|Mesto)")
-
-        cursor.use {
-            while (it.moveToNext()) {
-                val lat = it.getDouble(0)
-                val lon = it.getDouble(1)
-                val name = it.getString(2).replace("\n", "|")
-                lines.add("$lat;$lon;$name")
-            }
-        }
-
-        file.writeText(lines.joinToString("\n"), Charsets.UTF_8)
-        return "Export hotový (${lines.size - 1} záznamov):\n${file.absolutePath}"
+        return "Import hotový • Pridaných: $added | Upravených: $updated\n${file.absolutePath}"
     }
 
     private fun findPlaceIdWithin(db: SQLiteDatabase, lat: Double, lon: Double, maxMeters: Float): Long? {
