@@ -6,13 +6,19 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.provider.Settings
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 
 class MainActivity : Activity() {
+
+    private lateinit var statusText: TextView
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -22,23 +28,57 @@ class MainActivity : Activity() {
         }
 
         val info = TextView(this).apply {
-            text = "1. Povoľ prístup k polohe.\n2. Potom pridaj widget 'Auto GPS Widget' na plochu rádia."
+            text = "1. Povoľ prístup k polohe a úložisku.\n2. Pridaj widget 'Auto GPS Widget' na plochu rádia."
             textSize = 18f
+            setPadding(0, 0, 0, 24)
         }
 
-        val btn = Button(this).apply {
-            text = "Povoliť GPS a aktualizovať widget"
+        val btnPerm = Button(this).apply {
+            text = "Povoliť GPS, úložisko a aktualizovať widget"
             setOnClickListener {
                 requestPermissionsIfNeeded()
                 triggerWidgetUpdate()
             }
         }
 
+        val btnImport = Button(this).apply {
+            text = "Importovať / aktualizovať ulice z import.txt"
+            setOnClickListener {
+                runImport()
+            }
+        }
+
+        statusText = TextView(this).apply {
+            text = ""
+            textSize = 15f
+            setPadding(0, 32, 0, 0)
+        }
+
         layout.addView(info)
-        layout.addView(btn)
+        layout.addView(btnPerm)
+        layout.addView(btnImport)
+        layout.addView(statusText)
         setContentView(layout)
 
         requestPermissionsIfNeeded()
+    }
+
+    private fun runImport() {
+        val db = LocationCacheDb(this)
+        try {
+            val resultMessage = db.importFromTextFile(this)
+            statusText.text = resultMessage
+            // Vymažeme poslednú kešovanú polohu vo widgete, aby hneď načítal nové dáta z DB
+            getSharedPreferences(GpsWidgetProvider.PREFS_NAME, MODE_PRIVATE)
+                .edit()
+                .remove(GpsWidgetProvider.KEY_LAST_GEO_NAME)
+                .apply()
+            triggerWidgetUpdate()
+        } catch (e: Exception) {
+            statusText.text = "Chyba pri importe: ${e.message}"
+        } finally {
+            db.close()
+        }
     }
 
     private fun requestPermissionsIfNeeded() {
@@ -46,13 +86,36 @@ class MainActivity : Activity() {
             Manifest.permission.ACCESS_FINE_LOCATION,
             Manifest.permission.ACCESS_COARSE_LOCATION
         )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            perms.add(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
+            perms.add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            perms.add(Manifest.permission.READ_EXTERNAL_STORAGE)
         }
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             val missing = perms.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
             if (missing.isNotEmpty()) {
                 requestPermissions(missing.toTypedArray(), 101)
+                return
+            }
+        }
+
+        // Na Androide 10+ pýtame polohu na pozadí samostatne (inak ju systém odignoruje)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            if (checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), 102)
+            }
+        }
+
+        // Na Androide 11+ otvoríme povolenie pre prístup k priečinku GPS-DB-MAI v hlavnom úložisku
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) {
+            try {
+                val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
+                    data = Uri.parse("package:$packageName")
+                }
+                startActivity(intent)
+            } catch (_: Exception) {
+                startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
             }
         }
     }
