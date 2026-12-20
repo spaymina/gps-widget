@@ -293,9 +293,10 @@ class GpsWidgetProvider : AppWidgetProvider() {
         isGeocodingRunning = true
 
         thread {
+            val db = LocationCacheDb(context)
             try {
-                val db = LocationCacheDb(context)
-                var placeName = db.findNearest(lat, lon, 20f) ?: ""
+                // Použije predvolených 100m z LocationCacheDb
+                var placeName = db.findNearest(lat, lon) ?: ""
                 var isOffline = false
 
                 if (placeName.isEmpty()) {
@@ -356,10 +357,10 @@ class GpsWidgetProvider : AppWidgetProvider() {
                 }
                 manager.partiallyUpdateAppWidget(ids, updatedViews)
             } finally {
+                db.close() // Dôležité: uvoľní databázu z pamäte po každom tiku
                 isGeocodingRunning = false
             }
         }
-    }
 
     private fun scheduleNextTick(context: Context) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
