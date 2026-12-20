@@ -280,7 +280,7 @@ class GpsWidgetProvider : AppWidgetProvider() {
         if (lastGeoLat != 0.0 && lastGeoLon != 0.0 && lastGeoName.isNotEmpty()) {
             val results = FloatArray(1)
             Location.distanceBetween(lat, lon, lastGeoLat, lastGeoLon, results)
-            if (results[0] < 30f) {
+            if (results[0] < 15f) {
                 val cachedViews = RemoteViews(context.packageName, R.layout.widget_layout)
                 cachedViews.setViewVisibility(R.id.icon_no_wifi, View.GONE)
                 cachedViews.setTextViewText(R.id.txt_location, lastGeoName)
@@ -374,7 +374,7 @@ class GpsWidgetProvider : AppWidgetProvider() {
             PendingIntent.FLAG_UPDATE_CURRENT
         }
         val pendingIntent = PendingIntent.getBroadcast(context, 1, intent, flags)
-        val triggerAt = System.currentTimeMillis() + 10_000L
+        val triggerAt = System.currentTimeMillis() + 5_000L
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
         } else {
