@@ -361,6 +361,7 @@ class GpsWidgetProvider : AppWidgetProvider() {
                 isGeocodingRunning = false
             }
         }
+    }
 
     private fun scheduleNextTick(context: Context) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
