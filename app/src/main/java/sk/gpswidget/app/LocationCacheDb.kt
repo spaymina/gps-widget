@@ -83,15 +83,10 @@ class LocationCacheDb(context: Context) : SQLiteOpenHelper(
         return bestName
     }
 
-    /**
-     * Načíta súbor import.txt z priečinka GPS-DB-MAI.
-     * Vráti textový výsledok (koľko pridal a koľko upravil).
-     */
     fun importFromTextFile(context: Context): String {
         val folder = getStorageFolder(context)
         val file = File(folder, "import.txt")
 
-        // Ak súbor neexistuje, vytvoríme šablónu, aby si ju mohol ľahko upraviť
         if (!file.exists()) {
             file.writeText(
                 "# Formát: sirka;dlzka;Ulica|Mesto (STAT)\n" +
@@ -116,7 +111,6 @@ class LocationCacheDb(context: Context) : SQLiteOpenHelper(
                 if (parts.size >= 3) {
                     val lat = parts[0].trim().replace(",", ".").toDoubleOrNull()
                     val lon = parts[1].trim().replace(",", ".").toDoubleOrNull()
-                    // Znak '|' nahradíme za nový riadok, aby to sedelo s formátom widgetu
                     val newName = parts[2].trim().replace("|", "\n")
 
                     if (lat != null && lon != null && newName.isNotEmpty()) {
@@ -157,7 +151,6 @@ class LocationCacheDb(context: Context) : SQLiteOpenHelper(
             while (it.moveToNext()) {
                 val lat = it.getDouble(0)
                 val lon = it.getDouble(1)
-                // Zalomenie riadku zmeníme späť na '|', aby sa dal súbor hneď použiť na import
                 val name = it.getString(2).replace("\n", "|")
                 lines.add("$lat;$lon;$name")
             }
@@ -166,7 +159,7 @@ class LocationCacheDb(context: Context) : SQLiteOpenHelper(
         file.writeText(lines.joinToString("\n"), Charsets.UTF_8)
         return "Export hotový (${lines.size - 1} záznamov):\n${file.absolutePath}"
     }
-    
+
     private fun findPlaceIdWithin(db: SQLiteDatabase, lat: Double, lon: Double, maxMeters: Float): Long? {
         val delta = 0.001
         val cursor = db.rawQuery(
