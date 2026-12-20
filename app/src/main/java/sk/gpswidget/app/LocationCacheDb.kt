@@ -9,7 +9,7 @@ import android.os.Environment
 import java.io.File
 
 class LocationCacheDb(context: Context) : SQLiteOpenHelper(
-    context, getDbPath(context), null, 2
+    context, getDbPath(context), null, 2 // Verzia 2 kvôli indexu na súradnice
 ) {
     companion object {
         fun getStorageFolder(context: Context): File {
@@ -17,9 +17,11 @@ class LocationCacheDb(context: Context) : SQLiteOpenHelper(
             if (!folder.exists()) {
                 folder.mkdirs()
             }
+            // Ak sa zložku podarilo vytvoriť a dá sa do nej zapisovať, použijeme ju
             return if (folder.exists() && folder.canWrite()) {
                 folder
             } else {
+                // Záložná cesta, ak ešte nebolo udelené povolenie na úložisko
                 context.getExternalFilesDir(null) ?: context.filesDir
             }
         }
@@ -31,6 +33,7 @@ class LocationCacheDb(context: Context) : SQLiteOpenHelper(
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE places (id INTEGER PRIMARY KEY AUTOINCREMENT, lat REAL, lon REAL, name TEXT)")
+        // Index pre výrazné zrýchlenie vyhľadávania podľa súradníc
         db.execSQL("CREATE INDEX idx_coords ON places(lat, lon)")
     }
 
@@ -41,6 +44,7 @@ class LocationCacheDb(context: Context) : SQLiteOpenHelper(
     }
 
     fun savePlace(lat: Double, lon: Double, name: String) {
+        // Ak už v okruhu 40m máme uložený presne tento istý názov, neukladáme duplicitu
         if (findNearest(lat, lon, 40f) == name) return
 
         val cv = ContentValues().apply {
@@ -52,6 +56,7 @@ class LocationCacheDb(context: Context) : SQLiteOpenHelper(
     }
 
     fun findNearest(currentLat: Double, currentLon: Double, maxMeters: Float = 100f): String? {
+        // Rýchly štvorcový filter cca +- 500 metrov (1 stupeň je cca 111 km)
         val delta = 0.005
         val args = arrayOf(
             (currentLat - delta).toString(),
@@ -83,10 +88,15 @@ class LocationCacheDb(context: Context) : SQLiteOpenHelper(
         return bestName
     }
 
+    /**
+     * Načíta súbor import.txt z priečinka GPS-DB-MAI.
+     * Ak bod v okruhu 30m existuje, aktualizuje ho; inak pridá nový.
+     */
     fun importFromTextFile(context: Context): String {
         val folder = getStorageFolder(context)
         val file = File(folder, "import.txt")
 
+        // Ak súbor neexistuje, vytvoríme šablónu, aby si ju mohla ľahko upraviť
         if (!file.exists()) {
             file.writeText(
                 "# Formát: sirka;dlzka;Ulica|Mesto (STAT)\n" +
@@ -111,6 +121,7 @@ class LocationCacheDb(context: Context) : SQLiteOpenHelper(
                 if (parts.size >= 3) {
                     val lat = parts[0].trim().replace(",", ".").toDoubleOrNull()
                     val lon = parts[1].trim().replace(",", ".").toDoubleOrNull()
+                    // Znak '|' nahradíme za nový riadok, aby to sedelo s formátom widgetu
                     val newName = parts[2].trim().replace("|", "\n")
 
                     if (lat != null && lon != null && newName.isNotEmpty()) {
@@ -139,6 +150,9 @@ class LocationCacheDb(context: Context) : SQLiteOpenHelper(
         return "Import hotový!\nPridaných: $added | Upravených: $updated\nCesta: ${file.absolutePath}"
     }
 
+    /**
+     * Vyexportuje celú databázu do súboru export.txt v priečinku GPS-DB-MAI.
+     */
     fun exportToTextFile(context: Context): String {
         val folder = getStorageFolder(context)
         val file = File(folder, "export.txt")
@@ -151,6 +165,7 @@ class LocationCacheDb(context: Context) : SQLiteOpenHelper(
             while (it.moveToNext()) {
                 val lat = it.getDouble(0)
                 val lon = it.getDouble(1)
+                // Zalomenie riadku zmeníme späť na '|', aby sa dal súbor hneď použiť na import
                 val name = it.getString(2).replace("\n", "|")
                 lines.add("$lat;$lon;$name")
             }
