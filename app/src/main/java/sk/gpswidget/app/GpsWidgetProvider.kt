@@ -133,7 +133,7 @@ class GpsWidgetProvider : AppWidgetProvider() {
         }
 
         views.setTextViewText(R.id.btn_toggle, "ON")
-        views.setTextColor(R.id.btn_toggle, Color.parseColor("#1E293B")) // Tmavé písmo pri zapnutí
+        views.setTextColor(R.id.btn_toggle, Color.parseColor("#1E293B"))
         scheduleNextTick(context)
 
         val hasFine = Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
@@ -236,8 +236,7 @@ class GpsWidgetProvider : AppWidgetProvider() {
             try { pendingResult?.finish() } catch (_: Exception) { }
         }
     }
-
-    private fun renderLocation(
+        private fun renderLocation(
         context: Context,
         manager: AppWidgetManager,
         ids: IntArray,
@@ -280,7 +279,7 @@ class GpsWidgetProvider : AppWidgetProvider() {
         if (lastGeoLat != 0.0 && lastGeoLon != 0.0 && lastGeoName.isNotEmpty()) {
             val results = FloatArray(1)
             Location.distanceBetween(lat, lon, lastGeoLat, lastGeoLon, results)
-            if (results[0] < 15f) {
+            if (results.first() < 15f) {
                 val cachedViews = RemoteViews(context.packageName, R.layout.widget_layout)
                 cachedViews.setViewVisibility(R.id.icon_no_wifi, View.GONE)
                 cachedViews.setTextViewText(R.id.txt_location, lastGeoName)
@@ -295,7 +294,8 @@ class GpsWidgetProvider : AppWidgetProvider() {
         thread {
             val db = LocationCacheDb(context)
             try {
-                // Použije predvolených 100m z LocationCacheDb
+                db.autoImportIfChanged(context)
+
                 var placeName = db.findNearest(lat, lon) ?: ""
                 var isOffline = false
 
@@ -306,7 +306,7 @@ class GpsWidgetProvider : AppWidgetProvider() {
                             @Suppress("DEPRECATION")
                             val list = geocoder.getFromLocation(lat, lon, 1)
                             if (!list.isNullOrEmpty()) {
-                                val addr = list[0]
+                                val addr = list.first()
                                 val city = addr.locality ?: addr.subAdminArea ?: addr.adminArea ?: ""
                                 val street = addr.thoroughfare ?: ""
 
@@ -349,7 +349,7 @@ class GpsWidgetProvider : AppWidgetProvider() {
                 }
                 manager.partiallyUpdateAppWidget(ids, updatedViews)
             } finally {
-                db.close() // Dôležité: uvoľní databázu z pamäte po každom tiku
+                db.close()
                 isGeocodingRunning = false
             }
         }
