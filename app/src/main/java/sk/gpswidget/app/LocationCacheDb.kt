@@ -53,7 +53,8 @@ class LocationCacheDb(context: Context) : SQLiteOpenHelper(
     }
 
     fun findNearest(currentLat: Double, currentLon: Double, maxMeters: Float = 35f): String? {
-        val delta = 0.002
+        // Štvorcový filter cca +- 350 metrov, aby zachytil aj záchranný 250m okruh
+        val delta = 0.0035
         val args = arrayOf(
             (currentLat - delta).toString(),
             (currentLat + delta).toString(),
@@ -68,20 +69,29 @@ class LocationCacheDb(context: Context) : SQLiteOpenHelper(
         """.trimIndent()
 
         val cursor = readableDatabase.rawQuery(query, args)
-        var bestName: String? = null
-        var bestDist = maxMeters
+        var exactName: String? = null
+        var bestExactDist = maxMeters // 1. stupeň: presný zásah (35 m)
+
+        var fallbackName: String? = null
+        var bestFallbackDist = 250f // 2. stupeň: záchranný okruh (250 m)
+
         val results = FloatArray(1)
 
         cursor.use {
             while (it.moveToNext()) {
                 Location.distanceBetween(currentLat, currentLon, it.getDouble(0), it.getDouble(1), results)
-                if (results[0] <= bestDist) {
-                    bestDist = results[0]
-                    bestName = it.getString(2)
+                val dist = results.first()
+
+                if (dist <= bestExactDist) {
+                    bestExactDist = dist
+                    exactName = it.getString(2)
+                } else if (dist <= bestFallbackDist) {
+                    bestFallbackDist = dist
+                    fallbackName = it.getString(2)
                 }
             }
         }
-        return bestName
+        return exactName ?: fallbackName
     }
 
     /**
