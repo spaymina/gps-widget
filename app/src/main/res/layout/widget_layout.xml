@@ -61,10 +61,10 @@
             android:gravity="end"
             android:maxLines="2"
             android:paddingEnd="0dp"
-            android:letterSpacing="-0.04"
+            android:letterSpacing="-0.05"
             android:text=""
             android:textColor="#FFFFFF"
-            android:textSize="27sp"
+            android:textSize="25sp"
             android:textStyle="normal" />
 
         <TextView
