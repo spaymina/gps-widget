@@ -29,22 +29,30 @@ jobs:
       - name: Build Debug APK
         run: gradle assembleDebug
 
-      # 1. Nový krok: Získanie aktuálneho dátumu do premennej APK_NAME
-      - name: Set file name with date
-        run: echo "APK_NAME=gps-widget-$(date +'%Y-%m-%d')" >> $GITHUB_ENV
+      # 1. Vytvorenie názvu s dátumom a hodinou (v stredoeurópskom čase)
+      - name: Set file name with date and hour
+        run: echo "APK_NAME=gps-widget-$(TZ='Europe/Bratislava' date +'%Y-%m-%d_%Hh')" >> $GITHUB_ENV
 
-      # 2. Premenovanie APK pomocou novej premennej
+      # 2. Premenovanie APK
       - name: Rename APK
         run: mv app/build/outputs/apk/debug/*.apk app/build/outputs/apk/debug/${{ env.APK_NAME }}.apk
 
-      # 3. Nahratie artefaktu s dátumom v názve
+      # 3. Nahratie artefaktu
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v6
         with:
           name: ${{ env.APK_NAME }}
           path: app/build/outputs/apk/debug/${{ env.APK_NAME }}.apk
 
-      # 4. Publikovanie do Release s dátumom v názve súboru aj nadpise
+      # 4. Zmazanie predchádzajúceho APK z Release 'latest', aby tam ostal vždy len posledný
+      - name: Delete old APK from latest release
+        continue-on-error: true
+        run: |
+          gh release view latest --json assets -q '.assets[].name' | xargs -I {} gh release delete-asset latest {} -y
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # 5. Publikovanie najnovšieho APK do Release
       - name: Publish APK Release
         uses: softprops/action-gh-release@v2
         with:
