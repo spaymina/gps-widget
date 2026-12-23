@@ -29,21 +29,28 @@ jobs:
       - name: Build Debug APK
         run: gradle assembleDebug
 
-      - name: Rename APK
-        run: mv app/build/outputs/apk/debug/*.apk app/build/outputs/apk/debug/gps-widget.apk
+      # 1. Nový krok: Získanie aktuálneho dátumu do premennej APK_NAME
+      - name: Set file name with date
+        run: echo "APK_NAME=gps-widget-$(date +'%Y-%m-%d')" >> $GITHUB_ENV
 
+      # 2. Premenovanie APK pomocou novej premennej
+      - name: Rename APK
+        run: mv app/build/outputs/apk/debug/*.apk app/build/outputs/apk/debug/${{ env.APK_NAME }}.apk
+
+      # 3. Nahratie artefaktu s dátumom v názve
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v6
         with:
-          name: gps-widget
-          path: app/build/outputs/apk/debug/gps-widget.apk
+          name: ${{ env.APK_NAME }}
+          path: app/build/outputs/apk/debug/${{ env.APK_NAME }}.apk
 
+      # 4. Publikovanie do Release s dátumom v názve súboru aj nadpise
       - name: Publish APK Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: Latest Build
-          files: app/build/outputs/apk/debug/gps-widget.apk
+          name: Latest Build (${{ env.APK_NAME }})
+          files: app/build/outputs/apk/debug/${{ env.APK_NAME }}.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
