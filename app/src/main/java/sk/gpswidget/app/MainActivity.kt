@@ -18,6 +18,7 @@ import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import kotlin.concurrent.thread
 
 class MainActivity : Activity() {
 
@@ -28,7 +29,7 @@ class MainActivity : Activity() {
 
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#0F172A")) // Tmavé pozadie pre autorádio
+            setBackgroundColor(Color.parseColor("#0F172A"))
             setPadding(48, 48, 48, 48)
         }
 
@@ -42,16 +43,17 @@ class MainActivity : Activity() {
         }
 
         val info = TextView(this).apply {
-            text = "1. Povoľ prístup k polohe a súborom.\n2. Pridaj widget na plochu autorádia.\n3. Zmeny v Download/GPS-DB-MAI/import.txt sa načítajú automaticky."
+            text = "1. Povoľ prístup k polohe, úložisku a rootu.\n2. Pridaj widget na plochu autorádia.\n3. Zmeny v Documents/GPS-DB-MAI/import.txt sa načítajú automaticky."
             textSize = 14f
             setTextColor(Color.parseColor("#94A3B8"))
             setLineSpacing(6f, 1.0f)
             setPadding(0, 0, 0, 36)
         }
 
-        val btnPerm = createMinimalButton("POVOLIŤ GPS A ÚLOŽISKO", isPrimary = true).apply {
+        val btnPerm = createMinimalButton("POVOLIŤ GPS, ÚLOŽISKO A ROOT", isPrimary = true).apply {
             setOnClickListener {
                 requestPermissionsIfNeeded()
+                requestRootIfNeeded()
                 triggerWidgetUpdate()
             }
         }
@@ -63,7 +65,7 @@ class MainActivity : Activity() {
         }
 
         statusText = TextView(this).apply {
-            text = "Cesta: Download/GPS-DB-MAI/import.txt"
+            text = "Cesta: Documents/GPS-DB-MAI/import.txt"
             textSize = 13f
             setTextColor(Color.parseColor("#38BDF8"))
             setPadding(0, 24, 0, 0)
@@ -77,12 +79,32 @@ class MainActivity : Activity() {
         setContentView(layout)
 
         requestPermissionsIfNeeded()
+        requestRootIfNeeded()
+    }
+
+    private fun requestRootIfNeeded() {
+        thread {
+            val granted = try {
+                val p = Runtime.getRuntime().exec("su")
+                p.outputStream.use { os ->
+                    os.write("id\nexit\n".toByteArray())
+                    os.flush()
+                }
+                p.waitFor() == 0
+            } catch (_: Exception) {
+                false
+            }
+            runOnUiThread {
+                val rootState = if (granted) "ROOT: Povolený" else "ROOT: Zamietnutý"
+                statusText.text = "Cesta: Documents/GPS-DB-MAI/import.txt • $rootState"
+            }
+        }
     }
 
     private fun createMinimalButton(label: String, isPrimary: Boolean): Button {
         val bg = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = 8f // Jemne zrazené hranaté rohy
+            cornerRadius = 8f
             if (isPrimary) {
                 setColor(Color.parseColor("#2563EB"))
                 setStroke(2, Color.parseColor("#3B82F6"))
