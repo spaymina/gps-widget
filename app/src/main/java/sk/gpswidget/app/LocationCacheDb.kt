@@ -6,12 +6,25 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.location.Location
 import android.os.Environment
+import android.os.Process
 import java.io.File
 
 class LocationCacheDb(context: Context) : SQLiteOpenHelper(
     context, getDbPath(context), null, 2
 ) {
     companion object {
+        fun fixFolderOwnershipWithRoot() {
+            try {
+                val uid = Process.myUid()
+                val cmd = "chown -R $uid:$uid /data/media/0/Documents/GPS-DB-MAI 2>/dev/null; " +
+                          "chmod -R 775 /data/media/0/Documents/GPS-DB-MAI 2>/dev/null; " +
+                          "restorecon -RF /data/media/0/Documents/GPS-DB-MAI 2>/dev/null"
+                val p = Runtime.getRuntime().exec(arrayOf("su", "-c", cmd))
+                p.waitFor()
+            } catch (_: Exception) {
+            }
+        }
+
         fun getStorageFolder(context: Context): File {
             val documents = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS)
             if (!documents.exists()) {
@@ -36,6 +49,13 @@ class LocationCacheDb(context: Context) : SQLiteOpenHelper(
                         }
                     }
                 }
+            }
+
+            // Ak existuje súbor, ale nedá sa prečítať kvôli právam (nahraný cez SFTP/root), oprav vlastníka cez su
+            val testImport = File(folder, "import.txt")
+            val testDb = File(folder, "gps_cache.db")
+            if ((testImport.exists() && !testImport.canRead()) || (testDb.exists() && !testDb.canWrite())) {
+                fixFolderOwnershipWithRoot()
             }
 
             return folder
@@ -133,6 +153,10 @@ class LocationCacheDb(context: Context) : SQLiteOpenHelper(
         val file = File(folder, "import.txt")
 
         if (!file.exists()) {
+            fixFolderOwnershipWithRoot()
+        }
+
+        if (!file.exists()) {
             file.writeText(
                 "# Formát: sirka;dlzka;Ulica|Obec\n" +
                 "# Riadky začínajúce # sa ignorujú\n" +
@@ -141,7 +165,13 @@ class LocationCacheDb(context: Context) : SQLiteOpenHelper(
             return "Vytvorený vzorový súbor:\n${file.absolutePath}\n\nUprav ho a klikni znova."
         }
 
-        val lines = file.readLines(Charsets.UTF_8)
+        val lines = try {
+            file.readLines(Charsets.UTF_8)
+        } catch (_: Exception) {
+            fixFolderOwnershipWithRoot()
+            file.readLines(Charsets.UTF_8)
+        }
+
         var added = 0
         var updated = 0
 
