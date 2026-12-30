@@ -14,6 +14,9 @@ class LocationCacheDb(context: Context) : SQLiteOpenHelper(
     companion object {
         fun getStorageFolder(context: Context): File {
             val documents = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS)
+            if (!documents.exists()) {
+                documents.mkdirs()
+            }
             val folder = File(documents, "GPS-DB-MAI")
             if (!folder.exists()) {
                 folder.mkdirs()
@@ -22,7 +25,7 @@ class LocationCacheDb(context: Context) : SQLiteOpenHelper(
             // Automatické prenesenie existujúcej databázy zo starého Download/GPS-DB-MAI do Documents/GPS-DB-MAI
             val legacyDownloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
             val legacyFolder = File(legacyDownloads, "GPS-DB-MAI")
-            if (legacyFolder.exists() && folder.exists() && folder.canWrite()) {
+            if (legacyFolder.exists()) {
                 for (fileName in listOf("gps_cache.db", "gps_cache.db-wal", "gps_cache.db-shm", "import.txt")) {
                     val src = File(legacyFolder, fileName)
                     val dst = File(folder, fileName)
@@ -35,11 +38,7 @@ class LocationCacheDb(context: Context) : SQLiteOpenHelper(
                 }
             }
 
-            return if (folder.exists() && folder.canWrite()) {
-                folder
-            } else {
-                context.getExternalFilesDir(null) ?: context.filesDir
-            }
+            return folder
         }
 
         private fun getDbPath(context: Context): String {
