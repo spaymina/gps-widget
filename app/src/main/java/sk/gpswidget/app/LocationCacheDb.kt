@@ -8,6 +8,9 @@ import android.location.Location
 import android.os.Environment
 import java.io.File
 
+class LocationCacheDb(context: Context) : SQLiteOpenHelper(
+    context, getDbPath(context), null, 2
+) {
     companion object {
         fun getStorageFolder(context: Context): File {
             val documents = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS)
@@ -67,7 +70,6 @@ import java.io.File
     }
 
     fun findNearest(currentLat: Double, currentLon: Double, maxMeters: Float = 35f): String? {
-        // Štvorcový filter cca +- 350 metrov, aby zachytil aj záchranný 250m okruh
         val delta = 0.0035
         val args = arrayOf(
             (currentLat - delta).toString(),
@@ -84,10 +86,10 @@ import java.io.File
 
         val cursor = readableDatabase.rawQuery(query, args)
         var exactName: String? = null
-        var bestExactDist = maxMeters // 1. stupeň: presný zásah (35 m)
+        var bestExactDist = maxMeters
 
         var fallbackName: String? = null
-        var bestFallbackDist = 250f // 2. stupeň: záchranný okruh (250 m)
+        var bestFallbackDist = 250f
 
         val results = FloatArray(1)
 
@@ -108,9 +110,6 @@ import java.io.File
         return exactName ?: fallbackName
     }
 
-    /**
-     * Skontroluje, či bol súbor import.txt zmenený. Ak áno, automaticky ho načíta.
-     */
     fun autoImportIfChanged(context: Context): Boolean {
         val file = File(getStorageFolder(context), "import.txt")
         if (!file.exists()) return false
@@ -183,7 +182,6 @@ import java.io.File
             db.endTransaction()
         }
 
-        // Uložíme čas poslednej úpravy, aby ho auto-import nenačítaval znova
         context.getSharedPreferences(GpsWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putLong("last_import_timestamp", file.lastModified())
