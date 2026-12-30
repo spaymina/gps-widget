@@ -8,16 +8,30 @@ import android.location.Location
 import android.os.Environment
 import java.io.File
 
-class LocationCacheDb(context: Context) : SQLiteOpenHelper(
-    context, getDbPath(context), null, 2
-) {
     companion object {
         fun getStorageFolder(context: Context): File {
-            val downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-            val folder = File(downloads, "GPS-DB-MAI")
+            val documents = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS)
+            val folder = File(documents, "GPS-DB-MAI")
             if (!folder.exists()) {
                 folder.mkdirs()
             }
+
+            // Automatické prenesenie existujúcej databázy zo starého Download/GPS-DB-MAI do Documents/GPS-DB-MAI
+            val legacyDownloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            val legacyFolder = File(legacyDownloads, "GPS-DB-MAI")
+            if (legacyFolder.exists() && folder.exists() && folder.canWrite()) {
+                for (fileName in listOf("gps_cache.db", "gps_cache.db-wal", "gps_cache.db-shm", "import.txt")) {
+                    val src = File(legacyFolder, fileName)
+                    val dst = File(folder, fileName)
+                    if (src.exists() && !dst.exists()) {
+                        try {
+                            src.copyTo(dst, overwrite = false)
+                        } catch (_: Exception) {
+                        }
+                    }
+                }
+            }
+
             return if (folder.exists() && folder.canWrite()) {
                 folder
             } else {
