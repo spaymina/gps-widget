@@ -7,6 +7,10 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+  actions: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -29,9 +33,12 @@ jobs:
       - name: Build Debug APK
         run: gradle assembleDebug
 
-      # 1. Vytvorenie názvu s dátumom a hodinou (v stredoeurópskom čase)
-      - name: Set file name with date and hour
-        run: echo "APK_NAME=gps-widget-$(TZ='Europe/Bratislava' date +'%Y-%m-%d_%Hh')" >> $GITHUB_ENV
+      # 1. Vytvorenie názvu a časovej pečiatky (DDMMYYYY_HHMM)
+      - name: Set file name with date and time
+        run: |
+          TS=$(TZ='Europe/Bratislava' date +'%d%m%Y_%H%M')
+          echo "TIMESTAMP=$TS" >> $GITHUB_ENV
+          echo "APK_NAME=GPS_Widget_$TS" >> $GITHUB_ENV
 
       # 2. Premenovanie APK
       - name: Rename APK
@@ -48,7 +55,7 @@ jobs:
       - name: Delete old APK from latest release
         continue-on-error: true
         run: |
-          gh release view latest --json assets -q '.assets[].name' | xargs -I {} gh release delete-asset latest {} -y
+          gh release view latest --json assets -q '.assets[].name' | xargs -r -I {} gh release delete-asset latest "{}" -y
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -57,8 +64,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: Latest Build (${{ env.APK_NAME }})
+          name: "Latest Build (GPS Widget ${{ env.TIMESTAMP }})"
           files: app/build/outputs/apk/debug/${{ env.APK_NAME }}.apk
+          overwrite_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
