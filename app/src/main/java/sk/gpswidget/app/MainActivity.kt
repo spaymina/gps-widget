@@ -167,7 +167,6 @@ class MainActivity : Activity() {
             val missing = perms.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
             if (missing.isNotEmpty()) {
                 requestPermissions(missing.toTypedArray(), 101)
-                return
             }
         }
 
