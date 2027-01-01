@@ -336,6 +336,7 @@ class GpsWidgetProvider : AppWidgetProvider() {
             val db = LocationCacheDb(context)
             try {
                 db.autoImportIfChanged(context)
+                db.cleanUnnamedRoads()
 
                 var placeName = db.findNearest(lat, lon) ?: ""
                 var isOffline = false
