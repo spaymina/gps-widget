@@ -79,7 +79,9 @@ class LocationCacheDb(context: Context) : SQLiteOpenHelper(
     }
     
     fun savePlace(lat: Double, lon: Double, name: String) {
-    if (name.contains("Cesta bez názvu", ignoreCase = true) || name.contains("Unnamed Road", ignoreCase = true)) return
+        if (name.contains("Cesta bez názvu", ignoreCase = true) ||
+            name.contains("Unnamed Road", ignoreCase = true) ||
+            name.contains("Nepomenovaná cesta", ignoreCase = true)) return
         val db = writableDatabase
         val existingId = findPlaceIdWithin(db, lat, lon, 15f)
         if (existingId != null) {
