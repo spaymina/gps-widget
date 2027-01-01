@@ -160,7 +160,6 @@ class GpsWidgetProvider : AppWidgetProvider() {
         }
 
         manager.updateAppWidget(ids, views)
-
         val lm = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
         cleanupGps(context)
 
@@ -184,6 +183,7 @@ class GpsWidgetProvider : AppWidgetProvider() {
             noLocViews.setTextViewText(R.id.txt_satellites, "S: 0/0 ±--m")
             manager.partiallyUpdateAppWidget(ids, noLocViews)
         }
+
         if (hasFine && lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
             val mainHandler = Handler(Looper.getMainLooper())
             var currentLocation: Location? = bestLocation
@@ -246,7 +246,6 @@ class GpsWidgetProvider : AppWidgetProvider() {
             try { pendingResult?.finish() } catch (_: Exception) { }
         }
     }
-
     private fun renderLocation(
         context: Context,
         manager: AppWidgetManager,
@@ -329,6 +328,7 @@ class GpsWidgetProvider : AppWidgetProvider() {
                 return
             }
         }
+
         if (isGeocodingRunning) return
         isGeocodingRunning = true
 
@@ -395,7 +395,6 @@ class GpsWidgetProvider : AppWidgetProvider() {
             }
         }
     }
-
     private fun fetchOnlineElevation(
         context: Context,
         manager: AppWidgetManager,
@@ -425,13 +424,9 @@ class GpsWidgetProvider : AppWidgetProvider() {
                     return@thread
                 }
 
-                val urlStr = String.format(
-                    Locale.US,
-                    "https://open-meteo.com",
-                    lat,
-                    lon
-                )
-                val connection = URL(urlStr).openConnection() as HttpURLConnection
+                val host = "api." + "open-meteo" + ".com"
+                val path = String.format(Locale.US, "/v1/elevation?latitude=%.5f&longitude=%.5f", lat, lon)
+                val connection = URL("https", host, path).openConnection() as HttpURLConnection
                 connection.connectTimeout = 4000
                 connection.readTimeout = 4000
                 connection.requestMethod = "GET"
