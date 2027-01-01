@@ -10,7 +10,7 @@ import android.os.Process
 import java.io.File
 
 class LocationCacheDb(context: Context) : SQLiteOpenHelper(
-    context, getDbPath(context), null, 2
+    context, getDbPath(context), null, 3
 ) {
     companion object {
         fun fixFolderOwnershipWithRoot() {
@@ -35,7 +35,6 @@ class LocationCacheDb(context: Context) : SQLiteOpenHelper(
                 folder.mkdirs()
             }
 
-            // Automatické prenesenie existujúcej databázy zo starého Download/GPS-DB-MAI do Documents/GPS-DB-MAI
             val legacyDownloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
             val legacyFolder = File(legacyDownloads, "GPS-DB-MAI")
             if (legacyFolder.exists()) {
@@ -51,7 +50,6 @@ class LocationCacheDb(context: Context) : SQLiteOpenHelper(
                 }
             }
 
-            // Ak existuje súbor, ale nedá sa prečítať kvôli právam (nahraný cez SFTP/root), oprav vlastníka cez su
             val testImport = File(folder, "import.txt")
             val testDb = File(folder, "gps_cache.db")
             if ((testImport.exists() && !testImport.canRead()) || (testDb.exists() && !testDb.canWrite())) {
@@ -67,7 +65,7 @@ class LocationCacheDb(context: Context) : SQLiteOpenHelper(
     }
 
     override fun onCreate(db: SQLiteDatabase) {
-        db.execSQL("CREATE TABLE places (id INTEGER PRIMARY KEY AUTOINCREMENT, lat REAL, lon REAL, name TEXT)")
+        db.execSQL("CREATE TABLE places (id INTEGER PRIMARY KEY AUTOINCREMENT, lat REAL, lon REAL, name TEXT, altitude INTEGER)")
         db.execSQL("CREATE INDEX idx_coords ON places(lat, lon)")
     }
 
@@ -75,19 +73,44 @@ class LocationCacheDb(context: Context) : SQLiteOpenHelper(
         if (oldVersion < 2) {
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_coords ON places(lat, lon)")
         }
+        if (oldVersion < 3) {
+            db.execSQL("ALTER TABLE places ADD COLUMN altitude INTEGER")
+        }
     }
 
     fun savePlace(lat: Double, lon: Double, name: String) {
-        if (findNearest(lat, lon, 15f) == name) return
+        val db = writableDatabase
+        val existingId = findPlaceIdWithin(db, lat, lon, 15f)
+        if (existingId != null) {
+            val cv = ContentValues().apply { put("name", name) }
+            db.update("places", cv, "id = ?", arrayOf(existingId.toString()))
+            return
+        }
 
         val cv = ContentValues().apply {
             put("lat", lat)
             put("lon", lon)
             put("name", name)
         }
-        writableDatabase.insert("places", null, cv)
+        db.insert("places", null, cv)
     }
 
+    fun saveAltitude(lat: Double, lon: Double, altitude: Int) {
+        val db = writableDatabase
+        val existingId = findPlaceIdWithin(db, lat, lon, 30f)
+        if (existingId != null) {
+            val cv = ContentValues().apply { put("altitude", altitude) }
+            db.update("places", cv, "id = ?", arrayOf(existingId.toString()))
+        } else {
+            val cv = ContentValues().apply {
+                put("lat", lat)
+                put("lon", lon)
+                put("name", "")
+                put("altitude", altitude)
+            }
+            db.insert("places", null, cv)
+        }
+    }
     fun findNearest(currentLat: Double, currentLon: Double, maxMeters: Float = 35f): String? {
         val delta = 0.0035
         val args = arrayOf(
@@ -99,7 +122,8 @@ class LocationCacheDb(context: Context) : SQLiteOpenHelper(
 
         val query = """
             SELECT lat, lon, name FROM places 
-            WHERE lat BETWEEN ? AND ? 
+            WHERE name IS NOT NULL AND name != ''
+            AND lat BETWEEN ? AND ? 
             AND lon BETWEEN ? AND ?
         """.trimIndent()
 
@@ -115,7 +139,7 @@ class LocationCacheDb(context: Context) : SQLiteOpenHelper(
         cursor.use {
             while (it.moveToNext()) {
                 Location.distanceBetween(currentLat, currentLon, it.getDouble(0), it.getDouble(1), results)
-                val dist = results.first()
+                val dist = results[0]
 
                 if (dist <= bestExactDist) {
                     bestExactDist = dist
@@ -127,6 +151,40 @@ class LocationCacheDb(context: Context) : SQLiteOpenHelper(
             }
         }
         return exactName ?: fallbackName
+    }
+
+    fun findNearestAltitude(currentLat: Double, currentLon: Double, maxMeters: Float = 35f): Int? {
+        val delta = 0.001
+        val args = arrayOf(
+            (currentLat - delta).toString(),
+            (currentLat + delta).toString(),
+            (currentLon - delta).toString(),
+            (currentLon + delta).toString()
+        )
+
+        val query = """
+            SELECT lat, lon, altitude FROM places 
+            WHERE altitude IS NOT NULL 
+            AND lat BETWEEN ? AND ? 
+            AND lon BETWEEN ? AND ?
+        """.trimIndent()
+
+        val cursor = readableDatabase.rawQuery(query, args)
+        var bestAlt: Int? = null
+        var bestDist = maxMeters
+        val results = FloatArray(1)
+
+        cursor.use {
+            while (it.moveToNext()) {
+                Location.distanceBetween(currentLat, currentLon, it.getDouble(0), it.getDouble(1), results)
+                val dist = results[0]
+                if (dist <= bestDist) {
+                    bestDist = dist
+                    bestAlt = it.getInt(2)
+                }
+            }
+        }
+        return bestAlt
     }
 
     fun autoImportIfChanged(context: Context): Boolean {
@@ -187,6 +245,7 @@ class LocationCacheDb(context: Context) : SQLiteOpenHelper(
                     val lat = parts[0].trim().replace(",", ".").toDoubleOrNull()
                     val lon = parts[1].trim().replace(",", ".").toDoubleOrNull()
                     val newName = parts[2].trim().replace("|", "\n")
+                    val alt = if (parts.size >= 4) parts[3].trim().toIntOrNull() else null
 
                     if (lat != null && lon != null && newName.isNotEmpty()) {
                         val existingId = findPlaceIdWithin(db, lat, lon, 15f)
@@ -194,6 +253,7 @@ class LocationCacheDb(context: Context) : SQLiteOpenHelper(
                             put("lat", lat)
                             put("lon", lon)
                             put("name", newName)
+                            if (alt != null) put("altitude", alt)
                         }
 
                         if (existingId != null) {
