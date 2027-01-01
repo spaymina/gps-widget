@@ -96,6 +96,55 @@ class LocationCacheDb(context: Context) : SQLiteOpenHelper(
         db.insert("places", null, cv)
     }
 
+    fun cleanUnnamedRoads() {
+        val db = writableDatabase
+        val invalidPatterns = listOf("Cesta bez názvu", "Unnamed Road", "Nepomenovaná cesta")
+
+        val cursor = db.rawQuery(
+            "SELECT id, name, altitude FROM places WHERE name LIKE ? OR name LIKE ? OR name LIKE ?",
+            arrayOf("%Cesta bez názvu%", "%Unnamed Road%", "%Nepomenovaná cesta%")
+        )
+
+        val toDelete = mutableListOf<Long>()
+        val toUpdate = mutableListOf<Pair<Long, String>>()
+
+        cursor.use {
+            while (it.moveToNext()) {
+                val id = it.getLong(0)
+                val name = it.getString(1) ?: ""
+                val hasAltitude = !it.isNull(2)
+
+                val cleanedLines = name.lines().filter { line ->
+                    val trimmed = line.trim()
+                    trimmed.isNotEmpty() && invalidPatterns.none { pattern -> trimmed.equals(pattern, ignoreCase = true) }
+                }
+                val newName = cleanedLines.joinToString("\n")
+
+                if (newName.isEmpty() && !hasAltitude) {
+                    toDelete.add(id)
+                } else if (newName != name) {
+                    toUpdate.add(Pair(id, newName))
+                }
+            }
+        }
+
+        if (toDelete.isEmpty() && toUpdate.isEmpty()) return
+
+        db.beginTransaction()
+        try {
+            for (id in toDelete) {
+                db.delete("places", "id = ?", arrayOf(id.toString()))
+            }
+            for ((id, newName) in toUpdate) {
+                val cv = ContentValues().apply { put("name", newName) }
+                db.update("places", cv, "id = ?", arrayOf(id.toString()))
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     fun saveAltitude(lat: Double, lon: Double, altitude: Int) {
         val db = writableDatabase
         val existingId = findPlaceIdWithin(db, lat, lon, 30f)
