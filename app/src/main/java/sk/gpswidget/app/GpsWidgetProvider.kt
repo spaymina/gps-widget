@@ -349,13 +349,23 @@ class GpsWidgetProvider : AppWidgetProvider() {
                             if (!list.isNullOrEmpty()) {
                                 val addr = list.first()
                                 val city = addr.locality ?: addr.subAdminArea ?: addr.adminArea ?: ""
-                                val street = addr.thoroughfare ?: ""
+                                val rawStreet = addr.thoroughfare ?: ""
+
+                                val invalidStreets = listOf("cesta bez názvu", "unnamed road", "nepomenovaná cesta")
+                                val street = if (invalidStreets.any { rawStreet.equals(it, ignoreCase = true) }) {
+                                    ""
+                                } else {
+                                    rawStreet
+                                }
 
                                 placeName = when {
                                     street.isNotBlank() && city.isNotBlank() -> "$street\n$city"
                                     street.isNotBlank() -> street
                                     city.isNotBlank() -> city
-                                    else -> addr.getAddressLine(0) ?: ""
+                                    else -> {
+                                        val fullLine = addr.getAddressLine(0) ?: ""
+                                        if (invalidStreets.any { fullLine.contains(it, ignoreCase = true) }) "" else fullLine
+                                    }
                                 }
 
                                 if (placeName.isNotBlank()) {
