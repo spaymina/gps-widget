@@ -24,6 +24,9 @@ import android.os.Looper
 import android.view.View
 import android.widget.RemoteViews
 import androidx.core.content.ContextCompat
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.Locale
 import kotlin.concurrent.thread
 
@@ -39,10 +42,14 @@ class GpsWidgetProvider : AppWidgetProvider() {
         const val KEY_LAST_GEO_LAT = "last_geo_lat"
         const val KEY_LAST_GEO_LON = "last_geo_lon"
         const val KEY_LAST_GEO_NAME = "last_geo_name"
+        const val KEY_LAST_ELEV_LAT = "last_elev_lat"
+        const val KEY_LAST_ELEV_LON = "last_elev_lon"
+        const val KEY_LAST_ELEV_VAL = "last_elev_val"
 
         private var activeLocListener: LocationListener? = null
         private var activeGnssCallback: GnssStatus.Callback? = null
         private var isGeocodingRunning = false
+        private var isElevationRunning = false
     }
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
@@ -92,7 +99,6 @@ class GpsWidgetProvider : AppWidgetProvider() {
             }
         } catch (_: Exception) { }
     }
-
     @SuppressLint("MissingPermission")
     private fun updateAllWidgets(context: Context, pendingResult: BroadcastReceiver.PendingResult?) {
         val manager = AppWidgetManager.getInstance(context)
@@ -178,7 +184,6 @@ class GpsWidgetProvider : AppWidgetProvider() {
             noLocViews.setTextViewText(R.id.txt_satellites, "S: 0/0 ±--m")
             manager.partiallyUpdateAppWidget(ids, noLocViews)
         }
-
         if (hasFine && lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
             val mainHandler = Handler(Looper.getMainLooper())
             var currentLocation: Location? = bestLocation
@@ -224,8 +229,7 @@ class GpsWidgetProvider : AppWidgetProvider() {
                 }
 
                 lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 500L, 0f, locListener, Looper.getMainLooper())
-                
-                // Ak nemáme čerstvú polohu (mladšiu ako 1 minútu), necháme GPS bežať až 45s kvôli studenému štartu
+
                 val isColdStart = bestLocation == null || (System.currentTimeMillis() - bestLocation.time > 60_000L)
                 val listenDuration = if (isColdStart) 45_000L else 4_000L
 
@@ -242,7 +246,8 @@ class GpsWidgetProvider : AppWidgetProvider() {
             try { pendingResult?.finish() } catch (_: Exception) { }
         }
     }
-        private fun renderLocation(
+
+    private fun renderLocation(
         context: Context,
         manager: AppWidgetManager,
         ids: IntArray,
@@ -262,16 +267,47 @@ class GpsWidgetProvider : AppWidgetProvider() {
 
         val lat = location.latitude
         val lon = location.longitude
-        val alt = if (location.hasAltitude()) (location.altitude - 38.0).toInt() else 0
         val acc = if (location.hasAccuracy()) location.accuracy.toInt() else 0
 
-        val altText = if (location.hasAltitude()) "$alt" else "--"
+        val isMock = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            location.isMock
+        } else {
+            @Suppress("DEPRECATION")
+            location.isFromMockProvider
+        }
+        val needsOnlineElevation = isMock || !location.hasAltitude() || location.altitude == 0.0
+
         val dirText = if (location.hasBearing() && (!location.hasSpeed() || location.speed > 1.0f)) {
             " • ${getCardinalDirection(location.bearing)} (${location.bearing.toInt()}°)"
         } else {
             ""
         }
-        views.setTextViewText(R.id.txt_altitude, "$altText$dirText")
+
+        if (!needsOnlineElevation) {
+            val alt = (location.altitude - 38.0).toInt()
+            views.setTextViewText(R.id.txt_altitude, "$alt$dirText")
+        } else {
+            val lastElevLat = prefs.getFloat(KEY_LAST_ELEV_LAT, 0f).toDouble()
+            val lastElevLon = prefs.getFloat(KEY_LAST_ELEV_LON, 0f).toDouble()
+            val lastElevVal = prefs.getInt(KEY_LAST_ELEV_VAL, Int.MIN_VALUE)
+
+            var useCached = false
+            if (lastElevLat != 0.0 && lastElevLon != 0.0 && lastElevVal != Int.MIN_VALUE) {
+                val dist = FloatArray(1)
+                Location.distanceBetween(lat, lon, lastElevLat, lastElevLon, dist)
+                if (dist.first() < 30f) {
+                    useCached = true
+                }
+            }
+
+            if (useCached) {
+                views.setTextViewText(R.id.txt_altitude, "$lastElevVal$dirText")
+            } else {
+                views.setTextViewText(R.id.txt_altitude, "...$dirText")
+                fetchOnlineElevation(context, manager, ids, lat, lon, dirText)
+            }
+        }
+
         views.setTextViewText(R.id.txt_satellites, "S: $usedSats/$visibleSats ±${acc}m")
         views.setTextViewText(R.id.txt_coords, String.format(Locale.US, "%.4f°, %.4f°", lat, lon))
         manager.partiallyUpdateAppWidget(ids, views)
@@ -293,7 +329,6 @@ class GpsWidgetProvider : AppWidgetProvider() {
                 return
             }
         }
-
         if (isGeocodingRunning) return
         isGeocodingRunning = true
 
@@ -357,6 +392,79 @@ class GpsWidgetProvider : AppWidgetProvider() {
             } finally {
                 db.close()
                 isGeocodingRunning = false
+            }
+        }
+    }
+
+    private fun fetchOnlineElevation(
+        context: Context,
+        manager: AppWidgetManager,
+        ids: IntArray,
+        lat: Double,
+        lon: Double,
+        dirText: String
+    ) {
+        if (isElevationRunning) return
+        isElevationRunning = true
+
+        thread {
+            val db = LocationCacheDb(context)
+            try {
+                val cachedDbAlt = db.findNearestAltitude(lat, lon)
+                if (cachedDbAlt != null) {
+                    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    prefs.edit()
+                        .putFloat(KEY_LAST_ELEV_LAT, lat.toFloat())
+                        .putFloat(KEY_LAST_ELEV_LON, lon.toFloat())
+                        .putInt(KEY_LAST_ELEV_VAL, cachedDbAlt)
+                        .apply()
+
+                    val elevViews = RemoteViews(context.packageName, R.layout.widget_layout)
+                    elevViews.setTextViewText(R.id.txt_altitude, "$cachedDbAlt$dirText")
+                    manager.partiallyUpdateAppWidget(ids, elevViews)
+                    return@thread
+                }
+
+                val urlStr = String.format(
+                    Locale.US,
+                    "https://open-meteo.com",
+                    lat,
+                    lon
+                )
+                val connection = URL(urlStr).openConnection() as HttpURLConnection
+                connection.connectTimeout = 4000
+                connection.readTimeout = 4000
+                connection.requestMethod = "GET"
+
+                if (connection.responseCode == 200) {
+                    val response = connection.inputStream.bufferedReader().use { it.readText() }
+                    val json = JSONObject(response)
+                    val elevArray = json.getJSONArray("elevation")
+                    if (elevArray.length() > 0) {
+                        val elevation = Math.round(elevArray.getDouble(0)).toInt()
+
+                        db.saveAltitude(lat, lon, elevation)
+
+                        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                        prefs.edit()
+                            .putFloat(KEY_LAST_ELEV_LAT, lat.toFloat())
+                            .putFloat(KEY_LAST_ELEV_LON, lon.toFloat())
+                            .putInt(KEY_LAST_ELEV_VAL, elevation)
+                            .apply()
+
+                        val elevViews = RemoteViews(context.packageName, R.layout.widget_layout)
+                        elevViews.setTextViewText(R.id.txt_altitude, "$elevation$dirText")
+                        manager.partiallyUpdateAppWidget(ids, elevViews)
+                    }
+                }
+                connection.disconnect()
+            } catch (_: Exception) {
+                val errViews = RemoteViews(context.packageName, R.layout.widget_layout)
+                errViews.setTextViewText(R.id.txt_altitude, "--$dirText")
+                manager.partiallyUpdateAppWidget(ids, errViews)
+            } finally {
+                db.close()
+                isElevationRunning = false
             }
         }
     }
